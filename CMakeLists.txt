@@ -20,6 +20,7 @@ endif()
 
 add_subdirectory(engine/core)
 add_subdirectory(engine/physics)
+add_subdirectory(engine/geometry)
 add_subdirectory(engine/materials)
 add_subdirectory(engine/acoustics)
 add_subdirectory(engine/render)
