@@ -23,14 +23,19 @@ juce_add_plugin(SpaceReverb
 
 target_sources(SpaceReverb PRIVATE
   Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/SceneParameters.cpp Source/SimulationWorker.cpp
-  Source/VisualSnapshot.cpp
-  Source/ui/Strings.cpp Source/ui/Theme.cpp Source/ui/RoomView3D.cpp Source/ui/ResponseView.cpp Source/ui/ControlPanel.cpp)
+  Source/VisualSnapshot.cpp Source/Presets.cpp
+  Source/ui/Strings.cpp Source/ui/Theme.cpp Source/ui/RoomView3D.cpp Source/ui/ResponseView.cpp Source/ui/ControlPanel.cpp Source/ui/PresetBar.cpp)
+
+# Built-in preset library (data/presets/builtin.json) embedded in the binary.
+juce_add_binary_data(SpaceReverbPresetData HEADER_NAME BinaryData.h NAMESPACE BinaryData
+  SOURCES ${PROJECT_SOURCE_DIR}/data/presets/builtin.json)
+set_target_properties(SpaceReverbPresetData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 target_compile_definitions(SpaceReverb PUBLIC
   JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
 
 target_link_libraries(SpaceReverb
-  PUBLIC space::acoustics space::render juce::juce_audio_utils
+  PUBLIC space::acoustics space::render juce::juce_audio_utils SpaceReverbPresetData
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
 
 # Headless smoke test of the processor (links the plugin's shared code).
@@ -44,3 +49,9 @@ juce_add_console_app(SpaceReverbEditorSnapshot PRODUCT_NAME "SpaceReverbEditorSn
 target_sources(SpaceReverbEditorSnapshot PRIVATE Tests/EditorSnapshot.cpp)
 target_compile_definitions(SpaceReverbEditorSnapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
 target_link_libraries(SpaceReverbEditorSnapshot PRIVATE SpaceReverb juce::juce_recommended_config_flags)
+
+# Checks the preset library through the plugin parameters (--check) and renders presets for listening (--out DIR).
+juce_add_console_app(SpaceReverbPresetRender PRODUCT_NAME "SpaceReverbPresetRender")
+target_sources(SpaceReverbPresetRender PRIVATE Tests/PresetRender.cpp)
+target_compile_definitions(SpaceReverbPresetRender PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(SpaceReverbPresetRender PRIVATE SpaceReverb juce::juce_recommended_config_flags)

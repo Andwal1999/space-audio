@@ -3,6 +3,7 @@
 #include "space/core/Vec3.h"
 #include <array>
 #include <algorithm>
+#include <cmath>
 #include <complex>
 #include <string>
 #include <vector>
@@ -28,6 +29,21 @@ struct SurfaceMaterial {
     std::array<AngleModel, kNumBands> angleModel{};
     bool angleDependent = false;
 
+    /**
+     * CREATIVE mode only (engine/acoustics/Creative.h): alpha -> 1 - (1 - min(1, scale_b alpha))^exponent,
+     * applied to angle-dependent values too. 'absorption' already holds the transformed band values.
+     * Neutral (scale 1, exponent 1) in PHYSICAL mode.
+     */
+    BandArray creativeScale = filledBands(1.0);
+    double creativeExponent = 1.0;
+    bool creativeTransform = false;
+
+    double creativeAlpha(std::size_t b, double alpha) const {
+        if (!creativeTransform) return alpha;
+        const double a = std::clamp(creativeScale[b] * alpha, 0.0, 1.0);
+        return a >= 1.0 ? 1.0 : 1.0 - std::pow(1.0 - a, creativeExponent);
+    }
+
     /** Absorption in band b for a plane wave arriving with cos(theta) = u (0 = grazing, 1 = normal). */
     double absorptionAt(std::size_t b, double u) const {
         if (!angleDependent) return absorption[b];
@@ -38,7 +54,7 @@ struct SurfaceMaterial {
             const double re = z.real() * u, im = z.imag() * u;
             sum += 4.0 * re / ((re + 1.0) * (re + 1.0) + im * im);
         }
-        return std::min(1.0, m.scale * sum / static_cast<double>(m.zeta.size()));
+        return creativeAlpha(b, std::min(1.0, m.scale * sum / static_cast<double>(m.zeta.size())));
     }
 };
 

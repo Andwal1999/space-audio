@@ -12,6 +12,10 @@ VisualSnapshotPtr makeVisualSnapshot(const space::SceneDesc& scene, const space:
     s->silent = result.silent;
     s->scene = scene;
     s->scene.room = result.room; // materials resolved for this medium (what the simulation used)
+    // CREATIVE room scale: the simulation ran in the scaled room. The 3D view keeps drawing the room
+    // in the units of the parameters, so positions are mapped back and the scale is shown as text.
+    if (scene.creative.enabled && scene.creative.roomScale != 1.0) s->roomScale = scene.creative.roomScale;
+    s->scene.room.size = scene.room.size;
     for (std::size_t k = 0; k < s->scene.room.surfaces.size(); ++k)  // show the Polish material name
         if (scene.materials[k] && !scene.materials[k]->namePl.empty()) s->scene.room.surfaces[k].name = scene.materials[k]->namePl;
     s->medium = result.medium;
@@ -19,6 +23,7 @@ VisualSnapshotPtr makeVisualSnapshot(const space::SceneDesc& scene, const space:
     s->elapsedS = result.elapsedS;
     s->sampleRate = scene.sampleRate;
     s->warnings = result.warnings;
+    s->creativeActive = result.creativeActive;
     s->mesh = result.mesh;
     s->volume = result.volume;
     s->surfaceArea = result.surfaceArea;
@@ -27,6 +32,11 @@ VisualSnapshotPtr makeVisualSnapshot(const space::SceneDesc& scene, const space:
 
     const auto& rec = result.receivers.front();
     s->arrivals = rec.arrivals;
+    if (s->roomScale != 1.0)
+        for (auto& a : s->arrivals) {
+            a.imagePosition = a.imagePosition * (1.0 / s->roomScale);
+            for (auto& q : a.reflectionPoints) q = q * (1.0 / s->roomScale);
+        }
 
     const auto& ir = rec.ir;
     const double fs = scene.sampleRate;

@@ -1,6 +1,7 @@
 #pragma once
 #include "PluginProcessor.h"
 #include "ui/ControlPanel.h"
+#include "ui/PresetBar.h"
 #include "ui/ResponseView.h"
 #include "ui/RoomView3D.h"
 #include "ui/Theme.h"
@@ -32,6 +33,7 @@ private:
     juce::TooltipWindow tooltips{this, 600};
     juce::Label status;
     juce::TextButton basicButton, advancedButton;
+    ui::PresetBar presetBar;
     ui::RoomView3D roomView;
     ui::ControlPanel controls;
     ui::ResponseView response;

@@ -25,6 +25,11 @@ struct VisualSnapshot {
     double elapsedS = 0;
     double sampleRate = 48000;
     std::vector<std::string> warnings;
+    /** CREATIVE mode changed the result (not a physical prediction). */
+    bool creativeActive = false;
+    /** CREATIVE room scale used by the simulation (1 = none). scene.room.size is the unscaled size. */
+    double roomScale = 1.0;
+    double simulatedVolume() const { return scene.room.volume() * roomScale * roomScale * roomScale; }
 
     /** Specular paths of the first receiver (image-source method). */
     std::vector<space::Arrival> arrivals;

@@ -17,6 +17,7 @@ Pełna architektura: [docs/architecture.md](docs/architecture.md). Raporty: [eta
 | 5 | Model hybrydowy: mody własne poniżej podziału + akustyka geometryczna ([raport](docs/reports/stage5.md)) | gotowe |
 | 6 | Kształty sal 3D: 13 kształtów na siatce trójkątów (`engine/geometry`), odbicia i ray tracing na siatce ([raport](docs/reports/stage6.md)) | gotowe |
 | 7/8 | Interfejs z widokiem 3D, polskie opisy | gotowe |
+| + | Tryb FIZYCZNY / KREATYWNY ([ADR 0007](docs/adr/0007-creative-mode.md)), biblioteka 25 presetów i własne presety ([opis](docs/presets.md)) | gotowe |
 | 9, 10 | Dopracowanie VST3, testy | planowane |
 
 ## Instalator i instrukcja
