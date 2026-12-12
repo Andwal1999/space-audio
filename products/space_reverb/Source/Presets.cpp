@@ -39,6 +39,7 @@ PresetManager::PresetManager(juce::AudioProcessorValueTreeState& s) : state(s) {
     // (instrumenty.json, presets designed for vocals, drums, guitars, bass, keys, strings and effects).
     const std::pair<const char*, int> libraries[] = {{BinaryData::builtin_json, BinaryData::builtin_jsonSize},
                                                      {BinaryData::instrumenty_json, BinaryData::instrumenty_jsonSize}};
+    int library = 0;
     for (const auto& [data, size] : libraries) {
         const auto parsed = juce::JSON::parse(juce::String::fromUTF8(data, size));
         if (auto* arr = parsed.getProperty("presets", {}).getArray())
@@ -46,8 +47,10 @@ PresetManager::PresetManager(juce::AudioProcessorValueTreeState& s) : state(s) {
                 Preset p;
                 if (!fromJson(v, p)) continue;
                 p.builtin = true;
+                p.library = library;
                 builtinPresets.push_back(std::move(p));
             }
+        ++library;
     }
     rescan();
 }

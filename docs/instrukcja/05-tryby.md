@@ -42,21 +42,22 @@ i wartości kreatywne. Presety **nie zmieniają** Dry, Wet ani jakości symulacj
 
 Pasek presetów jest u góry okna:
 
-- **lista presetów**: wybierz preset z kategorii; po zmianie dowolnego ustawienia przestrzeni nazwa dostaje dopisek „(zmieniony)”;
+- **lista presetów**: ma dwie rozwijane grupy, **Instrumenty** i **Pomieszczenia**; najedź na grupę, potem na kategorię
+  i kliknij preset. Własne presety są w grupie **Moje presety**. Po zmianie dowolnego ustawienia przestrzeni nazwa dostaje dopisek „(zmieniony)”;
 - **Zapisz...**: zapisuje bieżącą przestrzeń jako Twój preset (pyta o nazwę);
 - **Usuń**: usuwa wybrany własny preset (wbudowanych nie można usunąć);
 - **Folder**: otwiera folder z Twoimi presetami.
 
-Wbudowane presety (80). Podstawowe (25):
+Wbudowane presety (80). Grupa **Pomieszczenia** (25):
 
-- **Pomieszczenia:** Małe studio, Kabina wokalna, Salon, Studio nagrań, Sala koncertowa, Katedra, Kamienna komora,
+- **Sale i pokoje:** Małe studio, Kabina wokalna, Salon, Studio nagrań, Sala koncertowa, Katedra, Kamienna komora,
   Hala przemysłowa, Duża aula, Drewniany pokój, Tunel, Próżnia.
 - **Eksperymentalne gazy:** Kamienna komora z helem, Sala koncertowa w ksenonie, Studio w wodorze, Heliox 80/20,
   Piwnica z suchym CO₂, Rozrzedzone powietrze (10 kPa), Sprężone powietrze (1 MPa).
 - **Kreatywne** (włączają tryb KREATYWNY): Przestrzeń nieskończona, Zamrożona katedra, Rozciągnięty drewniany pokój,
   Gigantyczna kamienna komora, Lustrzana sala, Ciemne ściany.
 
-Biblioteka instrumentalna (55 presetów do produkcji muzycznej, nazwy angielskie):
+Grupa **Instrumenty** (55 presetów do produkcji muzycznej, nazwy angielskie):
 
 - **Wokal męski** i **Wokal żeński** (po 6, strojone osobno): Studio, Intimate, Warm Plate, Modern Pop, Large Hall /
   Dream Hall, Deep Space / Air.

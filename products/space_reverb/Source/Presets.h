@@ -16,6 +16,7 @@ struct Preset {
     juce::String category;
     juce::String description;
     bool builtin = false;
+    int library = 0;              ///< built-in library: 0 = spaces (builtin.json), 1 = instruments
     juce::File file;              ///< user presets only
     juce::NamedValueSet values;   ///< parameter id -> number, bool or key string
 };

@@ -69,19 +69,38 @@ PresetBar::~PresetBar() = default;
 void PresetBar::rebuildList() {
     auto& pm = processor.getPresets();
     box.clear(juce::dontSendNotification);
-    juce::String category;
+    // Two main groups ("rozwijacze"): Instrumenty (instrument library) and Pomieszczenia (the 25 basic spaces),
+    // each with its categories as submenus, then the user's presets. ComboBox finds item ids inside submenus.
     const auto& b = pm.builtins();
-    for (int i = 0; i < static_cast<int>(b.size()); ++i) {
-        const auto& p = b[static_cast<std::size_t>(i)];
-        if (p.category != category) {
-            category = p.category;
-            box.addSectionHeading(i18n::trName(category));
+    auto addLibrary = [&](int library, juce::PopupMenu& target) {
+        // categories in order of first appearance; a category's presets stay together even if the file interleaves them
+        juce::StringArray categories;
+        for (const auto& p : b)
+            if (p.library == library) categories.addIfNotAlreadyThere(p.category);
+        for (const auto& category : categories) {
+            juce::PopupMenu sub;
+            for (int i = 0; i < static_cast<int>(b.size()); ++i) {
+                const auto& p = b[static_cast<std::size_t>(i)];
+                if (p.library == library && p.category == category) sub.addItem(i + 1, p.name);
+            }
+            // the basic "Pomieszczenia" category would repeat its group name
+            const bool sameAsGroup = library == 0 && category == "Pomieszczenia";
+            target.addSubMenu(sameAsGroup ? tr("preset.group.realrooms") : i18n::trName(category), sub);
         }
-        box.addItem(p.name, i + 1);
-    }
+    };
+    auto* root = box.getRootMenu();
+    juce::PopupMenu instruments, rooms;
+    addLibrary(1, instruments);
+    addLibrary(0, rooms);
+    if (instruments.getNumItems() > 0) root->addSubMenu(tr("preset.group.instruments"), instruments);
+    if (rooms.getNumItems() > 0) root->addSubMenu(tr("preset.group.rooms"), rooms);
     const auto& u = pm.user();
-    if (!u.empty()) box.addSectionHeading(tr("preset.mine"));
-    for (int i = 0; i < static_cast<int>(u.size()); ++i) box.addItem(u[static_cast<std::size_t>(i)].name, kUserIdBase + i);
+    if (!u.empty()) {
+        juce::PopupMenu mine;
+        for (int i = 0; i < static_cast<int>(u.size()); ++i) mine.addItem(kUserIdBase + i, u[static_cast<std::size_t>(i)].name);
+        root->addSeparator();
+        root->addSubMenu(tr("preset.mine"), mine);
+    }
     userCount = static_cast<int>(u.size());
     shownText.clear();
 }
