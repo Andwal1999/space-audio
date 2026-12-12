@@ -40,6 +40,12 @@ struct VisualSnapshot {
     std::vector<space::RoomMode> modes;
     double crossoverHz = 0;
     double schroederHz = 0;
+    bool modesApproximate = false;    ///< modes of an equivalent box (room shapes other than the box)
+
+    /** Stage 6: simulated room shape. */
+    std::shared_ptr<const space::geometry::RoomMesh> mesh;  ///< null for the rectangular box
+    double volume = 0;                ///< m^3
+    double surfaceArea = 0;           ///< m^2
 };
 
 using VisualSnapshotPtr = std::shared_ptr<const VisualSnapshot>;

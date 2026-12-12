@@ -78,4 +78,21 @@ double eyringT60(const ShoeboxRoom& room, const MediumProperties& m, std::size_t
     return k24ln10 * V / (m.speedOfSound.value * (A + 4.0 * m.energyAttenuationPerM(b) * V));
 }
 
+double sabineT60(double V, const std::array<double, 6>& areas, const ShoeboxRoom& room, const MediumProperties& m, std::size_t b) {
+    double A = 0;
+    for (int s = 0; s < 6; ++s) A += areas[static_cast<std::size_t>(s)] * room.surfaces[static_cast<std::size_t>(s)].absorption[b];
+    return k24ln10 * V / (m.speedOfSound.value * (A + 4.0 * m.energyAttenuationPerM(b) * V));
+}
+
+double eyringT60(double V, const std::array<double, 6>& areas, const ShoeboxRoom& room, const MediumProperties& m, std::size_t b) {
+    double S = 0, A = 0;
+    for (int s = 0; s < 6; ++s) {
+        S += areas[static_cast<std::size_t>(s)];
+        A += areas[static_cast<std::size_t>(s)] * room.surfaces[static_cast<std::size_t>(s)].absorption[b];
+    }
+    const double a = S > 0 ? A / S : 0.0;
+    const double Ae = a >= 1.0 ? 1e300 : -S * std::log(1.0 - a);
+    return k24ln10 * V / (m.speedOfSound.value * (Ae + 4.0 * m.energyAttenuationPerM(b) * V));
+}
+
 } // namespace space

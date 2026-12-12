@@ -46,6 +46,8 @@ private:
     struct Live {   // current parameter values in metres
         space::Vec3 size, src, lis, micL, micR;
         bool vacuum = false;
+        int shape = 0;
+        std::shared_ptr<const space::geometry::RoomMesh> mesh; ///< null = rectangular box
         bool operator==(const Live& o) const;
     };
     Live readLive() const;
@@ -56,11 +58,14 @@ private:
     void beginGesture(Target t);
     void endGesture();
     void drawRoom(juce::Graphics& g, const Camera& c, const Live& l) const;
+    void drawMesh(juce::Graphics& g, const Camera& c, const Live& l) const;
     void drawPaths(juce::Graphics& g, const Camera& c, const Live& l) const;
     void drawObject(juce::Graphics& g, const Camera& c, const space::Vec3& p, juce::Colour col, const juce::String& label) const;
     void drawOverlay(juce::Graphics& g, const Live& l, bool pathsValid) const;
 
     SpaceReverbProcessor& processor;
+    mutable std::shared_ptr<const space::geometry::RoomMesh> edgesMesh;   // featureEdges() cache
+    mutable std::vector<std::array<space::Vec3, 2>> edges;
     VisualSnapshotPtr snapshot;
     Live lastLive;
     float yaw = -0.85f, pitch = 0.55f, zoom = 1.0f;
