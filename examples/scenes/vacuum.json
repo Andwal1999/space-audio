@@ -1,0 +1,8 @@
+{
+  "name": "Vacuum",
+  "sampleRate": 48000,
+  "room": { "type": "shoebox", "dimensions": [5.5, 4.2, 2.8] },
+  "medium": { "type": "vacuum" },
+  "source": { "position": [1.6, 2.1, 1.4] },
+  "receivers": [ { "name": "L", "position": [3.9, 1.9, 1.5] }, { "name": "R", "position": [3.9, 2.3, 1.5] } ]
+}

@@ -1,0 +1,131 @@
+#include "space/acoustics/Scene.h"
+#include <nlohmann/json.hpp>
+#include <stdexcept>
+
+namespace space {
+
+using nlohmann::json;
+
+namespace {
+
+Vec3 readVec3(const json& j, const char* what) {
+    if (!j.is_array() || j.size() != 3) throw std::runtime_error(std::string(what) + ": expected [x, y, z]");
+    return {j[0].get<double>(), j[1].get<double>(), j[2].get<double>()};
+}
+
+json writeVec3(const Vec3& v) { return json::array({v.x, v.y, v.z}); }
+
+BandArray readBands(const json& j, const char* what) {
+    BandArray a{};
+    if (j.is_number()) { a.fill(j.get<double>()); return a; }
+    if (!j.is_array() || j.size() != kNumBands)
+        throw std::runtime_error(std::string(what) + ": expected a number or 9 octave-band values (63 Hz..16 kHz)");
+    for (std::size_t b = 0; b < kNumBands; ++b) a[b] = j[b].get<double>();
+    return a;
+}
+
+json writeBands(const BandArray& a) { return json(std::vector<double>(a.begin(), a.end())); }
+
+void checkUnit(const BandArray& a, const std::string& what) {
+    for (double v : a)
+        if (!(v >= 0.0 && v <= 1.0)) throw std::runtime_error(what + ": coefficients must be within 0..1 in physical mode");
+}
+
+} // namespace
+
+SceneDesc sceneFromJson(const std::string& text) {
+    json j;
+    try { j = json::parse(text); } catch (const std::exception& e) { throw std::runtime_error(std::string("JSON parse error: ") + e.what()); }
+
+    SceneDesc s;
+    s.name = j.value("name", s.name);
+    s.sampleRate = j.value("sampleRate", s.sampleRate);
+    if (s.sampleRate < 8000 || s.sampleRate > 384000) throw std::runtime_error("sampleRate must be 8000..384000");
+
+    const json& room = j.at("room");
+    if (room.value("type", "shoebox") != "shoebox") throw std::runtime_error("room.type: only 'shoebox' exists in stage 2");
+    s.room.size = readVec3(room.at("dimensions"), "room.dimensions");
+    if (s.room.size.x <= 0 || s.room.size.y <= 0 || s.room.size.z <= 0) throw std::runtime_error("room.dimensions must be positive");
+
+    if (j.contains("surfaces")) {
+        const json& surf = j.at("surfaces");
+        // "all" sets every surface, then named surfaces override.
+        for (int i = -1; i < 6; ++i) {
+            const std::string key = i < 0 ? "all" : ShoeboxRoom::kSurfaceNames[i];
+            if (!surf.contains(key)) continue;
+            const json& m = surf.at(key);
+            for (int k = (i < 0 ? 0 : i); k < (i < 0 ? 6 : i + 1); ++k) {
+                auto& dst = s.room.surfaces[k];
+                dst.name = m.value("name", dst.name);
+                if (m.contains("absorption")) dst.absorption = readBands(m.at("absorption"), "absorption");
+                if (m.contains("scattering")) dst.scattering = readBands(m.at("scattering"), "scattering");
+            }
+        }
+    }
+    for (int k = 0; k < 6; ++k) {
+        checkUnit(s.room.surfaces[k].absorption, std::string("surfaces.") + ShoeboxRoom::kSurfaceNames[k] + ".absorption");
+        checkUnit(s.room.surfaces[k].scattering, std::string("surfaces.") + ShoeboxRoom::kSurfaceNames[k] + ".scattering");
+    }
+
+    if (j.contains("medium")) {
+        const json& m = j.at("medium");
+        const std::string type = m.value("type", "air");
+        if (!mediumTypeFromString(type, s.medium.type)) throw std::runtime_error("medium.type: stage 2 supports 'air' and 'vacuum'");
+        s.medium.temperatureC = m.value("temperatureC", s.medium.temperatureC);
+        s.medium.pressurePa = m.value("pressureKPa", s.medium.pressurePa / 1000.0) * 1000.0;
+        s.medium.relativeHumidityPercent = m.value("humidityPercent", s.medium.relativeHumidityPercent);
+    }
+
+    if (j.contains("source")) s.source.position = readVec3(j.at("source").at("position"), "source.position");
+    if (j.contains("receivers")) {
+        s.receivers.clear();
+        for (const auto& r : j.at("receivers")) {
+            ReceiverDesc rd;
+            rd.name = r.value("name", "r" + std::to_string(s.receivers.size()));
+            rd.position = readVec3(r.at("position"), "receivers[].position");
+            s.receivers.push_back(rd);
+        }
+        if (s.receivers.empty()) throw std::runtime_error("receivers: at least one receiver is required");
+    }
+
+    if (j.contains("simulation")) {
+        const json& m = j.at("simulation");
+        auto& sim = s.simulation;
+        sim.imageSourceOrder = m.value("imageSourceOrder", sim.imageSourceOrder);
+        sim.rayCount = m.value("rays", sim.rayCount);
+        sim.maxTimeS = m.value("maxTimeS", sim.maxTimeS);
+        sim.receiverRadiusM = m.value("receiverRadiusM", sim.receiverRadiusM);
+        sim.histogramBinS = m.value("histogramBinS", sim.histogramBinS);
+        sim.seed = m.value("seed", sim.seed);
+        sim.threads = m.value("threads", sim.threads);
+        if (sim.imageSourceOrder < 0 || sim.imageSourceOrder > 30) throw std::runtime_error("imageSourceOrder must be 0..30");
+        if (sim.rayCount < 0) throw std::runtime_error("rays must be >= 0");
+    }
+    return s;
+}
+
+std::string sceneToJson(const SceneDesc& s) {
+    json j;
+    j["name"] = s.name;
+    j["sampleRate"] = s.sampleRate;
+    j["room"] = {{"type", "shoebox"}, {"dimensions", writeVec3(s.room.size)}};
+    json surf;
+    for (int k = 0; k < 6; ++k)
+        surf[ShoeboxRoom::kSurfaceNames[k]] = {{"name", s.room.surfaces[k].name},
+                                               {"absorption", writeBands(s.room.surfaces[k].absorption)},
+                                               {"scattering", writeBands(s.room.surfaces[k].scattering)}};
+    j["surfaces"] = surf;
+    j["medium"] = {{"type", toString(s.medium.type)}, {"temperatureC", s.medium.temperatureC},
+                   {"pressureKPa", s.medium.pressurePa / 1000.0}, {"humidityPercent", s.medium.relativeHumidityPercent}};
+    j["source"] = {{"position", writeVec3(s.source.position)}};
+    json rec = json::array();
+    for (const auto& r : s.receivers) rec.push_back({{"name", r.name}, {"position", writeVec3(r.position)}});
+    j["receivers"] = rec;
+    const auto& sim = s.simulation;
+    j["simulation"] = {{"imageSourceOrder", sim.imageSourceOrder}, {"rays", sim.rayCount}, {"maxTimeS", sim.maxTimeS},
+                       {"receiverRadiusM", sim.receiverRadiusM}, {"histogramBinS", sim.histogramBinS},
+                       {"seed", sim.seed}, {"threads", sim.threads}};
+    return j.dump(2);
+}
+
+} // namespace space

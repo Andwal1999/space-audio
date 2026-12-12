@@ -1,0 +1,17 @@
+{
+  "name": "Small Studio (etap 2)",
+  "sampleRate": 48000,
+  "room": { "type": "shoebox", "dimensions": [5.5, 4.2, 2.8] },
+  "surfaces": {
+    "all":     { "name": "illustrative: treated plaster wall", "absorption": [0.15, 0.20, 0.30, 0.40, 0.45, 0.45, 0.45, 0.45, 0.45], "scattering": 0.30 },
+    "floor":   { "name": "illustrative: wooden floor",          "absorption": [0.15, 0.11, 0.10, 0.07, 0.06, 0.07, 0.07, 0.07, 0.07], "scattering": 0.10 },
+    "ceiling": { "name": "illustrative: acoustic ceiling",      "absorption": [0.30, 0.50, 0.70, 0.85, 0.90, 0.90, 0.85, 0.80, 0.80], "scattering": 0.20 }
+  },
+  "medium": { "type": "air", "temperatureC": 21, "pressureKPa": 101.325, "humidityPercent": 45 },
+  "source": { "position": [1.6, 2.1, 1.4] },
+  "receivers": [
+    { "name": "L", "position": [3.9, 1.9, 1.5] },
+    { "name": "R", "position": [3.9, 2.3, 1.5] }
+  ],
+  "simulation": { "imageSourceOrder": 4, "rays": 40000, "seed": 1 }
+}

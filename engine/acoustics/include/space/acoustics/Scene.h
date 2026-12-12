@@ -1,0 +1,51 @@
+#pragma once
+#include "space/core/Vec3.h"
+#include "space/physics/Medium.h"
+#include "space/physics/ShoeboxRoom.h"
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace space {
+
+struct SourceDesc {
+    Vec3 position{2.0, 2.0, 1.5};
+    // Stage 2: omnidirectional. Directivity per band arrives with the source model in a later stage.
+};
+
+struct ReceiverDesc {
+    std::string name = "mono";
+    Vec3 position{4.0, 2.0, 1.5};
+    // Stage 2: omnidirectional pressure microphone.
+};
+
+struct SimulationSettings {
+    int imageSourceOrder = 3;      ///< specular reflections up to this order come from the image-source method
+    int rayCount = 40000;          ///< rays for the late (diffuse) part
+    double maxTimeS = 0.0;         ///< IR length; 0 = automatic from the Eyring estimate
+    double receiverRadiusM = 0.0;  ///< ray-tracing detector radius; 0 = automatic
+    double histogramBinS = 0.001;  ///< time resolution of the energy histogram
+    std::uint64_t seed = 1;        ///< same seed -> identical IR
+    int threads = 0;               ///< 0 = hardware concurrency
+};
+
+/**
+ * Complete, immutable description of the acoustic scene. This is the only input of the
+ * simulation and the unit of preset/state storage. See docs/architecture.md.
+ */
+struct SceneDesc {
+    std::string name = "untitled";
+    double sampleRate = 48000.0;
+    ShoeboxRoom room;
+    MediumState medium;
+    SourceDesc source;
+    std::vector<ReceiverDesc> receivers{ReceiverDesc{}};
+    SimulationSettings simulation;
+};
+
+/** Parse a scene from JSON text. Throws std::runtime_error with a readable message on errors. */
+SceneDesc sceneFromJson(const std::string& jsonText);
+/** Serialise a scene to JSON text (pretty-printed). */
+std::string sceneToJson(const SceneDesc& scene);
+
+} // namespace space

@@ -1,0 +1,12 @@
+# Architektura SPACE (skrót)
+
+Pełny dokument etapu 1: https://claude.ai/artifact/HJiFzkxmFM2LWq2vsHngKR
+
+- Silnik (`engine/`) nie zależy od JUCE. Z opisu sceny (`SceneDesc`, JSON) liczy odpowiedź impulsową.
+- Wtyczka (`products/`) tylko odtwarza wynik: splot i linie opóźniające w wątku audio, symulacja w wątkach roboczych.
+- Odpowiedź impulsowa = źródła pozorne (wczesne odbicia lustrzane) + ray tracing (pole rozproszone) zsyntezowany do sygnału;
+  od etapu 5 także mody własne na niskich częstotliwościach.
+- Każda wielkość fizyczna ma etykietę wiarygodności: analityczne, norma, obliczone z modelu, szacowane, poza zakresem.
+- Próżnia jest osobnym, dokładnym przypadkiem: cisza w torze symulowanym. Sygnał Dry pozostaje (decyzja Andrzeja, 2026-12-12).
+
+Decyzje: [docs/adr](adr/).

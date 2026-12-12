@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.22)
+project(SPACE VERSION 0.2.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(SPACE_BUILD_TESTS  "Build engine tests"            ON)
+option(SPACE_BUILD_TOOLS  "Build spacecli"                ON)
+option(SPACE_BUILD_PLUGIN "Build the JUCE plugin (stage 2b)" OFF)
+
+include(cmake/Dependencies.cmake)
+
+if(MSVC)
+  add_compile_options(/W4 /permissive- /utf-8)
+else()
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+add_subdirectory(engine/core)
+add_subdirectory(engine/physics)
+add_subdirectory(engine/acoustics)
+
+if(SPACE_BUILD_TOOLS)
+  add_subdirectory(tools/spacecli)
+endif()
+
+if(SPACE_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(tests)
+endif()
+
+if(SPACE_BUILD_PLUGIN)
+  add_subdirectory(products/space_reverb)
+endif()

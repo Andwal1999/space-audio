@@ -1,0 +1,6 @@
+build/
+out/
+*.wav
+!examples/**/*.wav
+.vscode/
+.vs/

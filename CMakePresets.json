@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "configurePresets": [
+    { "name": "linux-release", "generator": "Ninja", "binaryDir": "build/linux-release",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
+    { "name": "linux-debug", "generator": "Ninja", "binaryDir": "build/linux-debug",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
+    { "name": "windows-x64", "generator": "Visual Studio 17 2022", "architecture": "x64",
+      "binaryDir": "build/windows-x64" }
+  ]
+}
