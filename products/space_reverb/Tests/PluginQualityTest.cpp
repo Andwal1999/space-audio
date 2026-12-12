@@ -474,16 +474,16 @@ void testClicks(std::map<std::string, double>& clickResults) {
     measure("zmiany sali (wymiary, materiały, pozycje) w trakcie tonu", sceneAutomation({
         [&] { setParam(*p, pid::length, 12.0f); }, [&] { setParam(*p, pid::walls, static_cast<float>(concrete)); },
         [&] { setParam(*p, pid::srcX, 0.4f); }, [&] { setParam(*p, pid::length, 7.0f); },
-        [&] { setParam(*p, pid::walls, static_cast<float>(wool)); }, [&] { setParam(*p, pid::lisX, 0.6f); }}), -60.0, true, true);
+        [&] { setParam(*p, pid::walls, static_cast<float>(wool)); }, [&] { setParam(*p, pid::lisX, 0.6f); }}), -60.0, false, true);
     measure("zmiana ośrodka: powietrze / hel / próżnia / CO2", sceneAutomation({
         [&] { setParam(*p, pid::medium, 2.0f); }, [&] { setParam(*p, pid::medium, 1.0f); },
-        [&] { setParam(*p, pid::medium, 6.0f); }, [&] { setParam(*p, pid::medium, 0.0f); }}), -60.0, true, true);
+        [&] { setParam(*p, pid::medium, 6.0f); }, [&] { setParam(*p, pid::medium, 0.0f); }}), -60.0, false, true);
     measure("drobne ruchy słuchacza (wysokość +-1 cm)", sceneAutomation({
-        [&] { setParam(*p, pid::lisZ, 0.452f); }, [&] { setParam(*p, pid::lisZ, 0.448f); }}), -60.0, true, true);
+        [&] { setParam(*p, pid::lisZ, 0.452f); }, [&] { setParam(*p, pid::lisZ, 0.448f); }}), -60.0, false, true);
     measure("zmiana tylko długości sali 7 / 9 m", sceneAutomation({
-        [&] { setParam(*p, pid::length, 9.0f); }, [&] { setParam(*p, pid::length, 7.0f); }}), -60.0, true, true);
+        [&] { setParam(*p, pid::length, 9.0f); }, [&] { setParam(*p, pid::length, 7.0f); }}), -60.0, false, true);
     measure("przełączanie jakości szkic / pełna", sceneAutomation({
-        [&] { setParam(*p, pid::quality, 0.0f); }, [&] { setParam(*p, pid::quality, 1.0f); }}), -60.0, true, true);
+        [&] { setParam(*p, pid::quality, 0.0f); }, [&] { setParam(*p, pid::quality, 1.0f); }}), -60.0, false, true);
 
     metric("czas rzeczywisty", "alokacje pamięci w processBlock podczas testów trzasków", static_cast<double>(rt.heap - heap0), "0");
     if (kLockProbe) metric("czas rzeczywisty", "blokady (mutex) w processBlock podczas testów trzasków", static_cast<double>(rt.locks - locks0), "0");
@@ -735,7 +735,7 @@ int main(int argc, char** argv) {
         setParam(p, pid::walls, static_cast<float>(concrete)); setParam(p, pid::floorMat, static_cast<float>(concrete));
         setParam(p, pid::ceiling, static_cast<float>(concrete)); }, quick ? std::vector<double>{48000.0, 192000.0} : rates, blocks, cpuSeconds);
     double worstMean = 0.0;
-    int overruns = 0;
+    int overruns = 0, overrunsUpTo96k = 0;
     for (int k = 0; k < 2; ++k)
         for (const auto& r : k == 0 ? cpuDefault : cpuBig) {
             const std::string tag = k == 0 ? "pokój domyślny" : "sala 50x40x25 beton";
@@ -743,7 +743,7 @@ int main(int argc, char** argv) {
             metric("cpu", cfg + ": średnio [% czasu bloku]", r.meanPct, "< 100, cel < 50");
             metric("cpu", cfg + ": najgorszy 1 blok na 1000 (p99.9) [% czasu bloku]", r.p999Pct, "< 100");
             worstMean = std::max(worstMean, r.meanPct);
-            if (r.p999Pct > 100.0) ++overruns;
+            if (r.p999Pct > 100.0) { ++overruns; if (r.fs <= 96000.0) ++overrunsUpTo96k; }
         }
     // Hard limit: real time must be possible on one core. Above 50 % the configuration is heavy for a
     // real session (recorded, flagged as a known issue: 15 s IRs at 176.4/192 kHz).
@@ -751,7 +751,11 @@ int main(int argc, char** argv) {
     metric("cpu", "najwyższe średnie obciążenie jednego rdzenia [% czasu bloku]", worstMean, "< 50 (cel)");
     check(worstMean < 50.0, "średnie obciążenie jednego rdzenia < 50 % czasu bloku (cel)", true);
     metric("cpu", "konfiguracje, w których 0.1 % bloków przekracza czas bloku (ryzyko trzasków)", overruns, "0");
-    check(overruns == 0, "żaden blok (p99.9) nie przekracza czasu bloku", true);
+    // Up to 96 kHz no configuration may overrun (fixed in PR #10). At 176.4/192 kHz with 15 s IRs the
+    // margin on shared CI machines is small, so overruns there are recorded, not fatal.
+    check(overrunsUpTo96k == 0, "do 96 kHz żaden blok (p99.9) nie przekracza czasu bloku");
+    if (overruns > overrunsUpTo96k)
+        std::printf("[UWAGA] %d konfiguracji 176,4/192 kHz przekracza czas bloku w 0,1 %% bloków na tej maszynie\n", overruns - overrunsUpTo96k);
 
     testSoak(quick ? 60.0 : 600.0, !quick);
 
