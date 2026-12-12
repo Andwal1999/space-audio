@@ -13,6 +13,8 @@ inline constexpr const char* walls = "walls_material";
 inline constexpr const char* floorMat = "floor_material";
 inline constexpr const char* ceiling = "ceiling_material";
 inline constexpr const char* medium = "medium";
+inline constexpr const char* admixture = "admixture";
+inline constexpr const char* admixtureFraction = "admixture_fraction";
 inline constexpr const char* temperature = "temperature";
 inline constexpr const char* humidity = "humidity";
 inline constexpr const char* pressure = "pressure";
@@ -35,6 +37,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
 /** Build the scene from the current parameter values (thread-safe: reads atomics only). */
 space::SceneDesc buildScene(const juce::AudioProcessorValueTreeState& state, double sampleRate, bool draft);
+
+/** Polish display names of the "Medium" choices; index 0 = air, 1 = vacuum, then pure gases. */
+const juce::StringArray& mediumNames();
+/** Polish display names of the admixture choices; index 0 = none. */
+const juce::StringArray& admixtureNames();
+/** Medium state described by the current parameter values. */
+space::MediumState buildMedium(const juce::AudioProcessorValueTreeState& state);
+/** Polish text for an engine medium note key (space::MediumProperties::noteKeys); empty if unknown. */
+juce::String mediumNotePl(const std::string& key);
+/** One-line Polish summary of the computed medium (gas, c, rho, absorption at 1 kHz and 8 kHz). */
+juce::String mediumSummaryPl(const space::MediumProperties& m);
 
 /** Names of the illustrative built-in materials (stage 3 replaces them with a documented library). */
 const juce::StringArray& materialNames();

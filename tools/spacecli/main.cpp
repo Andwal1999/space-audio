@@ -19,7 +19,9 @@ namespace {
 int usage() {
     std::cerr << "usage:\n"
                  "  spacecli render <scene.json> <output-dir> [--input dry.wav]\n"
-                 "  spacecli print-scene <scene.json>\n";
+                 "  spacecli print-scene <scene.json>\n"
+                 "  spacecli medium <gas|composition> [tempC] [pressureKPa] [humidity%]\n"
+                 "      e.g. spacecli medium helium 20 101.325 0   or   spacecli medium helium:0.8,oxygen:0.2\n";
     return 2;
 }
 
@@ -90,10 +92,59 @@ void writeDemo(const fs::path& dir, const std::string& name, const std::vector<d
 
 } // namespace
 
+int printMedium(int argc, char** argv) {
+    MediumState st;
+    const std::string spec = argv[2];
+    MediumType t;
+    if (mediumTypeFromString(spec, t) && t != MediumType::Mixture) {
+        st.type = t;
+    } else {
+        st.type = MediumType::Mixture;
+        std::stringstream ss(spec);
+        std::string item;
+        while (std::getline(ss, item, ',')) {
+            const auto colon = item.find(':');
+            Gas g;
+            if (!gas::fromId(item.substr(0, colon), g)) throw std::runtime_error("unknown gas '" + item + "'");
+            st.composition.push_back({g, colon == std::string::npos ? 1.0 : std::stod(item.substr(colon + 1))});
+        }
+        if (st.composition.size() == 1 && st.composition[0].gas == Gas::Air) { st.type = MediumType::Air; st.composition.clear(); }
+    }
+    if (argc > 3) st.temperatureC = std::stod(argv[3]);
+    if (argc > 4) st.pressurePa = std::stod(argv[4]) * 1000.0;
+    if (argc > 5) st.relativeHumidityPercent = std::stod(argv[5]);
+    const auto m = computeMedium(st);
+    auto q = [](const char* n, const Quantity& v, const char* unit) {
+        std::cout << "  " << n << " = " << v.value << " " << unit << "  [" << toString(v.confidence) << "]\n";
+    };
+    std::cout << "medium: " << spec << ", " << st.temperatureC << " C, " << st.pressurePa / 1000.0 << " kPa, RH "
+              << st.relativeHumidityPercent << " %\n";
+    if (!m.propagates) std::cout << "  no acoustic propagation\n";
+    std::cout << "  composition:";
+    for (const auto& c : m.composition) std::cout << " " << gas::id(c.gas) << "=" << c.fraction;
+    std::cout << "\n";
+    q("speed of sound", m.speedOfSound, "m/s");
+    q("density", m.density, "kg/m3");
+    q("impedance rho*c", m.characteristicImpedance, "Pa s/m");
+    q("gamma", m.heatCapacityRatio, "");
+    q("cp", m.specificHeatCp, "J/(kg K)");
+    q("Z", m.compressibility, "");
+    q("viscosity", m.viscosity, "Pa s");
+    q("thermal conductivity", m.thermalConductivity, "W/(m K)");
+    for (const auto& r : m.relaxations)
+        std::cout << "  relaxation " << r.name << ": f_r = " << r.frequencyHz << " Hz, strength = " << r.strength << "\n";
+    std::cout << "  attenuation [dB/m]:";
+    for (std::size_t b = 0; b < kNumBands; ++b) std::cout << " " << kBandNames[b] << "=" << m.attenuationDbPerM[b];
+    std::cout << "\n";
+    for (const auto& n : m.notes) std::cout << "  note: " << n << "\n";
+    return 0;
+}
+
 int main(int argc, char** argv) {
     if (argc < 3) return usage();
     const std::string cmd = argv[1];
     try {
+        if (cmd == "medium") return printMedium(argc, argv);
         SceneDesc scene = sceneFromJson(readFile(argv[2]));
         if (cmd == "print-scene") { std::cout << sceneToJson(scene) << "\n"; return 0; }
         if (cmd != "render" || argc < 4) return usage();

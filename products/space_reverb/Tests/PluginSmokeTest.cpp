@@ -95,6 +95,33 @@ int main() {
     std::printf("     vacuum wet energy: %.3e\n", vac);
     check(vac == 0.0, "vacuum: wet path is exactly silent");
 
+    // Gases: the speed of sound used by the simulation follows the selected gas.
+    struct GasCase { float index; const char* expectC; const char* what; };
+    const GasCase gases[] = {{2.0f, "c = 98", "helium: c ~ 986 m/s used by the simulation"},
+                             {6.0f, "c = 26", "CO2: c ~ 267 m/s used by the simulation"}};
+    for (const auto& g : gases) {
+        const int fBefore = fulls();
+        setParam(*p, pid::medium, g.index);
+        waitForCount(fulls, fBefore + 1, 60000);
+        waitForStatus(*p, "Full quality", 60000);
+        std::printf("     status: %s\n", p->getEngineStatus().toRawUTF8());
+        check(p->getEngineStatus().contains(g.expectC), g.what);
+    }
+    {
+        // Admixture: 50 % helium in air lies between the two.
+        const int fBefore = fulls();
+        setParam(*p, pid::medium, 0.0f);
+        setParam(*p, pid::admixture, 2.0f); // Hel
+        setParam(*p, pid::admixtureFraction, 50.0f);
+        waitForCount(fulls, fBefore + 1, 60000);
+        juce::Thread::sleep(300);
+        waitForStatus(*p, "Full quality", 60000);
+        const auto st = buildMedium(p->state);
+        check(st.type == space::MediumType::Mixture && st.composition.size() == 2, "admixture builds a two-gas mixture");
+        setParam(*p, pid::admixtureFraction, 0.0f);
+        setParam(*p, pid::admixture, 0.0f);
+    }
+
     setParam(*p, pid::medium, 0.0f);
     waitForStatus(*p, "Full quality", 60000);
     juce::Thread::sleep(200);

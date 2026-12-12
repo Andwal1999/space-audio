@@ -53,13 +53,25 @@ std::string reportMarkdown(const SceneDesc& sc, const SimulationResult& r) {
     o << "## Ośrodek\n\n| Wielkość | Wartość | Wiarygodność |\n| --- | --- | --- |\n";
     o << "| Prędkość dźwięku | " << fmt(m.speedOfSound.value, 2) << " m/s | " << pl(m.speedOfSound.confidence) << " |\n";
     o << "| Gęstość | " << fmt(m.density.value, 4) << " kg/m³ | " << pl(m.density.confidence) << " |\n";
-    o << "| Impedancja ρc | " << fmt(m.characteristicImpedance.value, 1) << " Pa·s/m | " << pl(m.characteristicImpedance.confidence) << " |\n\n";
+    o << "| Impedancja ρc | " << fmt(m.characteristicImpedance.value, 1) << " Pa·s/m | " << pl(m.characteristicImpedance.confidence) << " |\n";
+    o << "| Wykładnik adiabaty γ | " << fmt(m.heatCapacityRatio.value, 4) << " | " << pl(m.heatCapacityRatio.confidence) << " |\n";
+    o << "| Ciepło właściwe c_p | " << fmt(m.specificHeatCp.value, 1) << " J/(kg·K) | " << pl(m.specificHeatCp.confidence) << " |\n";
+    o << "| Lepkość | " << fmt(m.viscosity.value * 1e6, 2) << " µPa·s | " << pl(m.viscosity.confidence) << " |\n";
+    o << "| Przewodność cieplna | " << fmt(m.thermalConductivity.value * 1e3, 2) << " mW/(m·K) | " << pl(m.thermalConductivity.confidence) << " |\n\n";
+    o << "Skład (ułamki molowe, z parą wodną):";
+    for (const auto& c : m.composition) o << " " << gas::id(c.gas) << " " << fmt(c.fraction * 100.0, 3) << " %;";
+    o << "\n\n";
+    if (!m.relaxations.empty()) {
+        o << "Procesy relaksacji molekularnej: ";
+        for (const auto& r : m.relaxations) o << r.name << " (f_r = " << fmt(r.frequencyHz, 0) << " Hz, siła " << fmt(r.strength, 5) << "); ";
+        o << "\n\n";
+    }
     o << "Temperatura " << fmt(sc.medium.temperatureC, 1) << " °C, ciśnienie " << fmt(sc.medium.pressurePa / 1000.0, 3)
       << " kPa, wilgotność " << fmt(sc.medium.relativeHumidityPercent, 0) << " %.\n\n";
 
-    o << "## Czasy pogłosu (pasma oktawowe)\n\nT30, T20 i EDT policzone z symulowanej odpowiedzi impulsowej (obliczone z modelu, nie pomiar). "
+    o << "## Czasy pogłosu (pasma oktawowe)\n\nT30, T20 i EDT policzone z symulowanej odpowiedzi impulsowej (obliczone z modelu, nie pomiar); „–” = pasmo praktycznie wygaszone przez ośrodek, czasu nie da się zmierzyć. "
          "Sabine i Eyring to klasyczne wzory dla pola rozproszonego, podane do porównania.\n\n";
-    o << "| Pasmo [Hz] | Tłumienie powietrza [dB/km] | Sabine [s] | Eyring [s] |";
+    o << "| Pasmo [Hz] | Tłumienie w ośrodku [dB/km] | Sabine [s] | Eyring [s] |";
     for (const auto& rr : r.receivers) o << " T30 " << rr.name << " [s] | EDT " << rr.name << " [s] |";
     o << "\n| --- | --- | --- | --- |";
     for (std::size_t i = 0; i < r.receivers.size(); ++i) o << " --- | --- |";
