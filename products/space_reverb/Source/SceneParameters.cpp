@@ -16,19 +16,19 @@ const std::vector<MaterialDefinition>& library() { return MaterialLibrary::built
 int defaultMaterial(const char* id) { return juce::jmax(0, MaterialLibrary::builtin().indexOf(id)); }
 
 // Order of the "Medium" choice. Indices 0 and 1 keep the stage-2 meaning (air, vacuum).
-struct MediumChoice { const char* namePl; space::Gas gas; bool vacuum; };
+struct MediumChoice { const char* namePl; space::Gas gas; bool vacuum; const char* key; };
 const MediumChoice kMediumChoices[] = {
-    {"Powietrze", space::Gas::Air, false},
-    {"Próżnia", space::Gas::Air, true},
-    {"Hel", space::Gas::Helium, false},
-    {"Wodór", space::Gas::Hydrogen, false},
-    {"Azot", space::Gas::Nitrogen, false},
-    {"Tlen", space::Gas::Oxygen, false},
-    {"Dwutlenek węgla (CO₂)", space::Gas::CarbonDioxide, false},
-    {"Argon", space::Gas::Argon, false},
-    {"Neon", space::Gas::Neon, false},
-    {"Krypton", space::Gas::Krypton, false},
-    {"Ksenon", space::Gas::Xenon, false},
+    {"Powietrze", space::Gas::Air, false, "air"},
+    {"Próżnia", space::Gas::Air, true, "vacuum"},
+    {"Hel", space::Gas::Helium, false, "helium"},
+    {"Wodór", space::Gas::Hydrogen, false, "hydrogen"},
+    {"Azot", space::Gas::Nitrogen, false, "nitrogen"},
+    {"Tlen", space::Gas::Oxygen, false, "oxygen"},
+    {"Dwutlenek węgla (CO₂)", space::Gas::CarbonDioxide, false, "carbon_dioxide"},
+    {"Argon", space::Gas::Argon, false, "argon"},
+    {"Neon", space::Gas::Neon, false, "neon"},
+    {"Krypton", space::Gas::Krypton, false, "krypton"},
+    {"Ksenon", space::Gas::Xenon, false, "xenon"},
 };
 constexpr int kNumMediumChoices = static_cast<int>(sizeof(kMediumChoices) / sizeof(kMediumChoices[0]));
 
@@ -45,6 +45,35 @@ const juce::StringArray& materialNames() {
         return a;
     }();
     return names;
+}
+
+const juce::StringArray& materialKeys() {
+    static const juce::StringArray keys = [] {
+        juce::StringArray a;
+        for (const auto& m : library()) a.add(juce::String(m.id));
+        a.add("custom_porous_absorber");
+        return a;
+    }();
+    return keys;
+}
+
+const juce::StringArray& mediumKeys() {
+    static const juce::StringArray keys = [] {
+        juce::StringArray a;
+        for (const auto& m : kMediumChoices) a.add(m.key);
+        return a;
+    }();
+    return keys;
+}
+
+const juce::StringArray& admixtureKeys() {
+    static const juce::StringArray keys = [] {
+        juce::StringArray a;
+        a.add("none");
+        for (const auto& m : kMediumChoices) if (!m.vacuum) a.add(m.key);
+        return a;
+    }();
+    return keys;
 }
 
 const juce::StringArray& mediumNames() {
@@ -135,8 +164,35 @@ const juce::StringArray& sceneParameterIds() {
                                        pid::customThickness, pid::customFlow, pid::customGap,
                                        pid::medium, pid::admixture, pid::admixtureFraction, pid::temperature, pid::humidity, pid::pressure,
                                        pid::srcX, pid::srcY, pid::srcZ, pid::lisX, pid::lisY, pid::lisZ,
-                                       pid::spacing, pid::quality};
+                                       pid::spacing, pid::quality, pid::mode,
+                                       pid::crRoomScale, pid::crDecay, pid::crAbsorption, pid::crTilt, pid::crDensity,
+                                       pid::crSpeed, pid::crMediumAbs, pid::crStretch, pid::crFreeze, pid::crFreezeTime};
     return ids;
+}
+
+const juce::StringArray& creativeParameterIds() {
+    static const juce::StringArray ids{pid::crRoomScale, pid::crDecay, pid::crAbsorption, pid::crTilt, pid::crDensity,
+                                       pid::crSpeed, pid::crMediumAbs, pid::crStretch, pid::crFreeze, pid::crFreezeTime};
+    return ids;
+}
+
+bool isCreativeMode(const juce::AudioProcessorValueTreeState& s) { return juce::roundToInt(rawValue(s, pid::mode)) == 1; }
+
+space::CreativeSettings buildCreative(const juce::AudioProcessorValueTreeState& s) {
+    space::CreativeSettings c;
+    c.enabled = isCreativeMode(s);
+    if (!c.enabled) return c;
+    c.roomScale = rawValue(s, pid::crRoomScale);
+    c.decayStretch = rawValue(s, pid::crDecay);
+    c.absorptionScale = rawValue(s, pid::crAbsorption);
+    c.absorptionTilt = rawValue(s, pid::crTilt);
+    c.reflectionDensity = rawValue(s, pid::crDensity);
+    c.speedOfSoundScale = rawValue(s, pid::crSpeed);
+    c.mediumAbsorptionScale = rawValue(s, pid::crMediumAbs);
+    c.irStretch = rawValue(s, pid::crStretch);
+    c.freeze = rawValue(s, pid::crFreeze) > 0.5f;
+    c.freezeTimeS = rawValue(s, pid::crFreezeTime) / 1000.0;
+    return c;
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
@@ -208,7 +264,26 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
     mix->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::wet, 1}, i18n::tr(pid::wet), NormalisableRange<float>(-60.0f, 12.0f, 0.1f), -6.0f, db));
     mix->addChild(std::make_unique<AudioParameterChoice>(ParameterID{pid::quality, 1}, i18n::tr(pid::quality), StringArray{i18n::tr("Draft"), i18n::tr("Full")}, 1));
 
-    l.add(std::move(room), std::move(mats), std::move(medium), std::move(src), std::move(lis), std::move(mix));
+    // PHYSICAL / CREATIVE. Every creative value is neutral by default, so switching the mode alone
+    // never changes the sound; in PHYSICAL mode they are not used at all.
+    auto creative = std::make_unique<AudioProcessorParameterGroup>("creative", pl("KREATYWNY"), "|");
+    creative->addChild(std::make_unique<AudioParameterChoice>(ParameterID{pid::mode, 1}, pl("Tryb"),
+        StringArray{pl("Fizyczny"), pl("Kreatywny")}, 0));
+    auto times = [](float a, float b, float centre) { NormalisableRange<float> r(a, b, 0.0f); r.setSkewForCentre(centre); return r; };
+    auto x = AudioParameterFloatAttributes().withLabel(pl("×"));
+    creative->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::crRoomScale, 1}, pl("Skala przestrzeni"), times(0.1f, 10.0f, 1.0f), 1.0f, x));
+    creative->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::crDecay, 1}, pl("Wydłużenie pogłosu"), times(0.25f, 8.0f, 1.0f), 1.0f, x));
+    creative->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::crAbsorption, 1}, pl("Pochłanianie ścian"), times(0.0f, 4.0f, 1.0f), 1.0f, x));
+    creative->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::crTilt, 1}, pl("Barwa pochłaniania"), NormalisableRange<float>(-1.0f, 1.0f, 0.01f), 0.0f));
+    creative->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::crDensity, 1}, pl("Gęstość odbić"), times(0.01f, 10.0f, 1.0f), 1.0f, x));
+    creative->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::crSpeed, 1}, pl("Prędkość dźwięku"), times(0.1f, 5.0f, 1.0f), 1.0f, x));
+    creative->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::crMediumAbs, 1}, pl("Pochłanianie w ośrodku"), times(0.0f, 50.0f, 1.0f), 1.0f, x));
+    creative->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::crStretch, 1}, pl("Rozciągnięcie odpowiedzi impulsowej"), times(0.25f, 4.0f, 1.0f), 1.0f, x));
+    creative->addChild(std::make_unique<AudioParameterBool>(ParameterID{pid::crFreeze, 1}, pl("Zamrożenie ogona"), false));
+    creative->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::crFreezeTime, 1}, pl("Moment zamrożenia"), times(20.0f, 2000.0f, 200.0f), 200.0f,
+        AudioParameterFloatAttributes().withLabel("ms")));
+
+    l.add(std::move(room), std::move(mats), std::move(medium), std::move(src), std::move(lis), std::move(mix), std::move(creative));
     return l;
 }
 
@@ -277,6 +352,7 @@ space::SceneDesc buildScene(const juce::AudioProcessorValueTreeState& s, double 
     sc.simulation.rayCount = draft ? 4000 : 30000;
     sc.simulation.seed = 1;
     sc.simulation.threads = juce::jmax(1, juce::SystemStats::getNumCpus() - 1); // leave one core for audio
+    sc.creative = buildCreative(s);
     return sc;
 }
 

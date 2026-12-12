@@ -12,6 +12,10 @@ VisualSnapshotPtr makeVisualSnapshot(const space::SceneDesc& scene, const space:
     s->silent = result.silent;
     s->scene = scene;
     s->scene.room = result.room; // materials resolved for this medium (what the simulation used)
+    // CREATIVE room scale: the simulation ran in the scaled room. The 3D view keeps drawing the room
+    // in the units of the parameters, so positions are mapped back and the scale is shown as text.
+    if (scene.creative.enabled && scene.creative.roomScale != 1.0) s->roomScale = scene.creative.roomScale;
+    s->scene.room.size = scene.room.size;
     for (std::size_t k = 0; k < s->scene.room.surfaces.size(); ++k)  // show the Polish material name
         if (scene.materials[k] && !scene.materials[k]->namePl.empty()) s->scene.room.surfaces[k].name = scene.materials[k]->namePl;
     s->medium = result.medium;
@@ -19,10 +23,13 @@ VisualSnapshotPtr makeVisualSnapshot(const space::SceneDesc& scene, const space:
     s->elapsedS = result.elapsedS;
     s->sampleRate = scene.sampleRate;
     s->warnings = result.warnings;
+    s->creativeActive = result.creativeActive;
     if (result.silent || result.receivers.empty()) return s;
 
     const auto& rec = result.receivers.front();
     s->arrivals = rec.arrivals;
+    if (s->roomScale != 1.0)
+        for (auto& a : s->arrivals) a.imagePosition = a.imagePosition * (1.0 / s->roomScale);
 
     const auto& ir = rec.ir;
     const double fs = scene.sampleRate;
@@ -50,9 +57,9 @@ VisualSnapshotPtr makeVisualSnapshot(const space::SceneDesc& scene, const space:
     double t60 = s->decay[3].t30S;
     if (!(t60 > 0.0)) t60 = s->decay[4].t30S;
     if (t60 > 0.0 && result.medium.speedOfSound.value > 0.0) {
-        s->schroederHz = space::schroederFrequency(t60, scene.room.volume());
+        s->schroederHz = space::schroederFrequency(t60, result.room.volume());
         const double maxF = std::clamp(s->schroederHz, 40.0, 300.0);
-        s->modes = space::shoeboxModes(scene.room, result.medium.speedOfSound.value, maxF);
+        s->modes = space::shoeboxModes(result.room, result.medium.speedOfSound.value, maxF);
     }
     return s;
 }

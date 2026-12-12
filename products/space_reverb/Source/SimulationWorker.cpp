@@ -79,7 +79,7 @@ void SimulationWorker::simulateOnce(bool draft) {
         } else {
             const auto d = space::analyseDecay(result.receivers[0].ir, fs);
             s << "Full quality"
-              << " | V = " << juce::String(scene.room.volume(), 1) << " m3"
+              << " | V = " << juce::String(result.room.volume(), 1) << " m3"
               << " | c = " << juce::String(result.medium.speedOfSound.value, 1) << " m/s"
               << " | T30 @1 kHz (computed from model) = " << juce::String(d[4].t30S, 2) << " s"
               << " | IR " << juce::String(result.lengthS, 2) << " s, computed in " << juce::String(juce::roundToInt(result.elapsedS * 1000.0)) << " ms";

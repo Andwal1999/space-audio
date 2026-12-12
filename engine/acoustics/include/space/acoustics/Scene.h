@@ -1,5 +1,6 @@
 #pragma once
 #include "space/core/Vec3.h"
+#include "space/acoustics/Creative.h"
 #include "space/physics/Medium.h"
 #include "space/materials/Material.h"
 #include "space/physics/ShoeboxRoom.h"
@@ -50,6 +51,8 @@ struct SceneDesc {
     SourceDesc source;
     std::vector<ReceiverDesc> receivers{ReceiverDesc{}};
     SimulationSettings simulation;
+    /** CREATIVE mode values; ignored unless creative.enabled (PHYSICAL mode = exact physics). */
+    CreativeSettings creative;
 };
 
 /** Parse a scene from JSON text. Throws std::runtime_error with a readable message on errors. */

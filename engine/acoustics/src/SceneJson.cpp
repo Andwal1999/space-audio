@@ -137,6 +137,26 @@ SceneDesc sceneFromJson(const std::string& text) {
         if (sim.imageSourceOrder < 0 || sim.imageSourceOrder > 30) throw std::runtime_error("imageSourceOrder must be 0..30");
         if (sim.rayCount < 0) throw std::runtime_error("rays must be >= 0");
     }
+
+    // CREATIVE mode (docs/adr/0007-creative-mode.md). Absent = PHYSICAL.
+    if (j.contains("creative")) {
+        const json& m = j.at("creative");
+        auto& c = s.creative;
+        c.enabled = m.value("enabled", true);
+        c.roomScale = m.value("roomScale", c.roomScale);
+        c.decayStretch = m.value("decayStretch", c.decayStretch);
+        c.absorptionScale = m.value("absorptionScale", c.absorptionScale);
+        c.absorptionTilt = m.value("absorptionTilt", c.absorptionTilt);
+        c.reflectionDensity = m.value("reflectionDensity", c.reflectionDensity);
+        c.speedOfSoundScale = m.value("speedOfSoundScale", c.speedOfSoundScale);
+        c.mediumAbsorptionScale = m.value("mediumAbsorptionScale", c.mediumAbsorptionScale);
+        c.irStretch = m.value("irStretch", c.irStretch);
+        c.freeze = m.value("freeze", c.freeze);
+        c.freezeTimeS = m.value("freezeTimeS", c.freezeTimeS);
+        if (c.roomScale <= 0 || c.decayStretch <= 0 || c.reflectionDensity <= 0 || c.speedOfSoundScale <= 0 || c.irStretch <= 0)
+            throw std::runtime_error("creative: scales must be positive");
+        if (c.absorptionScale < 0 || c.mediumAbsorptionScale < 0) throw std::runtime_error("creative: absorption scales must be >= 0");
+    }
     return s;
 }
 
@@ -173,6 +193,14 @@ std::string sceneToJson(const SceneDesc& s) {
     j["simulation"] = {{"imageSourceOrder", sim.imageSourceOrder}, {"rays", sim.rayCount}, {"maxTimeS", sim.maxTimeS},
                        {"receiverRadiusM", sim.receiverRadiusM}, {"histogramBinS", sim.histogramBinS},
                        {"seed", sim.seed}, {"threads", sim.threads}};
+    if (s.creative.enabled) {
+        const auto& c = s.creative;
+        j["creative"] = {{"enabled", true}, {"roomScale", c.roomScale}, {"decayStretch", c.decayStretch},
+                         {"absorptionScale", c.absorptionScale}, {"absorptionTilt", c.absorptionTilt},
+                         {"reflectionDensity", c.reflectionDensity}, {"speedOfSoundScale", c.speedOfSoundScale},
+                         {"mediumAbsorptionScale", c.mediumAbsorptionScale}, {"irStretch", c.irStretch},
+                         {"freeze", c.freeze}, {"freezeTimeS", c.freezeTimeS}};
+    }
     return j.dump(2);
 }
 

@@ -43,19 +43,39 @@ private:
 };
 } // namespace
 
+/** Coloured bar left of a control: PHYSICAL or CREATIVE parameter. */
+class KindMarker : public juce::Component {
+public:
+    void setColour(juce::Colour c) { colour = c; repaint(); }
+    void paint(juce::Graphics& g) override {
+        if (colour.isTransparent()) return;
+        g.setColour(colour);
+        g.fillRoundedRectangle(getLocalBounds().toFloat(), 1.5f);
+    }
+private:
+    juce::Colour colour = juce::Colours::transparentBlack;
+};
+
 struct ControlPanel::Row {
     juce::String id;
     bool advancedOnly = false;
+    bool creative = false;
+    KindMarker marker;
     juce::Label name;
     WrappedText help;
     std::unique_ptr<juce::Slider> slider;
     std::unique_ptr<juce::ComboBox> combo;
+    std::unique_ptr<juce::ToggleButton> toggle;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> buttonAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> sliderAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> comboAttachment;
 };
 
 struct ControlPanel::Section {
     juce::String titleKey;
+    enum class Kind { Physical, Creative, Other } kind = Kind::Physical;
+    WrappedText legend;     // PHYSICAL / CREATIVE label at the top
+    WrappedText inactive;   // creative section in PHYSICAL mode: "these controls do nothing now"
     std::vector<std::unique_ptr<Row>> rows;
     WrappedText note;       // fixed remark under the section (may be empty)
     WrappedText computed;   // read-outs computed by the engine (may be empty)
@@ -74,17 +94,41 @@ ControlPanel::ControlPanel(SpaceReverbProcessor& p) : processor(p) {
         {"tab.source", {{pid::srcX, false}, {pid::srcY, false}, {pid::srcZ, true}}, nullptr},
         {"tab.listener", {{pid::lisX, false}, {pid::lisY, false}, {pid::lisZ, true}, {pid::spacing, true}}, nullptr},
         {"tab.mix", {{pid::wet, false}, {pid::dry, false}, {pid::quality, true}}, nullptr},
+        {"tab.creative", {{pid::crRoomScale, false}, {pid::crDecay, false}, {pid::crDensity, false}, {pid::crStretch, false},
+                          {pid::crFreeze, false}, {pid::crFreezeTime, false}, {pid::crAbsorption, true}, {pid::crTilt, true},
+                          {pid::crSpeed, true}, {pid::crMediumAbs, true}}, "creative.note"},
     };
 
     for (const auto& d : defs) {
         auto sec = std::make_unique<Section>();
         sec->titleKey = d.title;
+        const juce::String title = d.title;
+        sec->kind = title == "tab.creative" ? Section::Kind::Creative : title == "tab.mix" ? Section::Kind::Other : Section::Kind::Physical;
+        if (sec->kind != Section::Kind::Other) {
+            const bool cr = sec->kind == Section::Kind::Creative;
+            sec->legend.setText(tr(cr ? "legend.creative" : "legend.physical"));
+            sec->legend.setFont(juce::Font(juce::FontOptions(11.5f, juce::Font::bold)));
+            sec->legend.setColour(cr ? colours::creative : colours::physical);
+            content.addAndMakeVisible(sec->legend);
+        }
+        if (sec->kind == Section::Kind::Creative) {
+            sec->inactive.setText(tr("creative.inactive"));
+            sec->inactive.setFont(juce::Font(juce::FontOptions(12.0f, juce::Font::bold)));
+            sec->inactive.setColour(colours::warning);
+            content.addChildComponent(sec->inactive);
+        }
         for (const auto& rd : d.rows) {
             auto* param = p.state.getParameter(rd.id);
             if (param == nullptr) continue; // a parameter removed by another module: skip, never fake it
             auto row = std::make_unique<Row>();
             row->id = rd.id;
             row->advancedOnly = rd.adv;
+            row->creative = sec->kind == Section::Kind::Creative;
+            row->marker.setColour(sec->kind == Section::Kind::Creative ? colours::creative
+                                  : sec->kind == Section::Kind::Physical ? colours::physical.withAlpha(0.7f)
+                                                                         : juce::Colours::transparentBlack);
+            if (row->creative) row->name.setColour(juce::Label::textColourId, colours::creative.brighter(0.35f));
+            content.addAndMakeVisible(row->marker);
             // Name from the translation table, otherwise the parameter's own (already Polish) name.
             const auto translated = tr(rd.id);
             row->name.setText(translated != juce::String(rd.id) ? translated : param->getName(80), juce::dontSendNotification);
@@ -92,7 +136,11 @@ ControlPanel::ControlPanel(SpaceReverbProcessor& p) : processor(p) {
             row->help.setText(tr(("help." + juce::String(rd.id)).toRawUTF8()));
             row->name.setBorderSize({0, 0, 0, 0});
 
-            if (auto* choice = dynamic_cast<juce::AudioParameterChoice*>(param)) {
+            if (dynamic_cast<juce::AudioParameterBool*>(param) != nullptr) {
+                row->toggle = std::make_unique<juce::ToggleButton>(tr("on"));
+                row->buttonAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(p.state, rd.id, *row->toggle);
+                content.addAndMakeVisible(*row->toggle);
+            } else if (auto* choice = dynamic_cast<juce::AudioParameterChoice*>(param)) {
                 row->combo = std::make_unique<juce::ComboBox>();
                 for (int i = 0; i < choice->choices.size(); ++i) row->combo->addItem(i18n::trName(choice->choices[i]), i + 1);
                 row->comboAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(p.state, rd.id, *row->combo);
@@ -122,6 +170,9 @@ ControlPanel::ControlPanel(SpaceReverbProcessor& p) : processor(p) {
                     else if (id == pid::admixtureFraction) unit = " %";
                     else if (id == pid::pressure) unit = " kPa";
                     else if (id == pid::dry || id == pid::wet) unit = " dB";
+                    else if (id == pid::crFreezeTime) { decimals = 0; unit = " ms"; }
+                    else if (id == pid::crTilt) decimals = 2;
+                    else if (id.startsWith("creative_")) { decimals = 2; unit = juce::String::fromUTF8(" ×"); }
                     s.textFromValueFunction = [decimals, unit](double v) { return localNumber(v, decimals) + unit; };
                     s.valueFromTextFunction = [](const juce::String& t) { return parseNumber(t); };
                 }
@@ -144,6 +195,10 @@ ControlPanel::ControlPanel(SpaceReverbProcessor& p) : processor(p) {
         sections.push_back(std::move(sec));
 
         auto tab = std::make_unique<juce::TextButton>(tr(d.title));
+        if (sec->kind == Section::Kind::Creative) {
+            tab->setColour(juce::TextButton::textColourOffId, colours::creative.brighter(0.3f));
+            tab->setColour(juce::TextButton::buttonOnColourId, colours::creative.withAlpha(0.45f));
+        }
         const int index = static_cast<int>(tabs.size());
         tab->onClick = [this, index] { showSection(index); };
         addAndMakeVisible(*tab);
@@ -173,6 +228,11 @@ void ControlPanel::showSection(int index) {
 
 void ControlPanel::refresh(const VisualSnapshotPtr& s) {
     snapshot = s;
+    const bool creativeNow = isCreativeMode(processor.state);
+    if (creativeNow != creativeMode) {
+        creativeMode = creativeNow;
+        layoutSection();
+    }
     // Positions are shown in metres too, which depends on the room size: keep the text current.
     for (auto& sec : sections)
         for (auto& r : sec->rows)
@@ -211,8 +271,8 @@ void ControlPanel::paint(juce::Graphics& g) {
 
 void ControlPanel::resized() {
     auto r = getLocalBounds().reduced(10, 10);
-    // Tabs: two rows of three.
-    const int perRow = 3, tabH = 26;
+    // Tabs: two rows of four.
+    const int perRow = 4, tabH = 26;
     for (int row = 0; row < 2; ++row) {
         auto line = r.removeFromTop(tabH);
         const int w = line.getWidth() / perRow;
@@ -232,17 +292,37 @@ void ControlPanel::layoutSection() {
     for (int si = 0; si < static_cast<int>(sections.size()); ++si) {
         auto& sec = *sections[static_cast<std::size_t>(si)];
         const bool visibleSection = si == current;
+        for (auto* l : {&sec.legend, &sec.inactive}) {
+            const bool show = visibleSection && l->getText().isNotEmpty() && (l != &sec.inactive || !creativeMode);
+            l->setVisible(show);
+            if (!show) continue;
+            const int h = l->heightFor(w);
+            l->setBounds(0, y, w, h);
+            y += h + 10;
+        }
+        const int indent = 9;
         for (auto& r : sec.rows) {
             const bool show = visibleSection && (advanced || !r->advancedOnly);
-            juce::Component* ctl = r->slider ? static_cast<juce::Component*>(r->slider.get()) : r->combo.get();
-            for (auto* c : {ctl, static_cast<juce::Component*>(&r->name), static_cast<juce::Component*>(&r->help)}) c->setVisible(show);
+            juce::Component* ctl = r->slider ? static_cast<juce::Component*>(r->slider.get())
+                                 : r->combo ? static_cast<juce::Component*>(r->combo.get()) : r->toggle.get();
+            for (auto* c : {ctl, static_cast<juce::Component*>(&r->name), static_cast<juce::Component*>(&r->help),
+                            static_cast<juce::Component*>(&r->marker)}) c->setVisible(show);
             if (!show) continue;
-            r->name.setBounds(0, y, w, 18);
+            // In PHYSICAL mode the creative controls stay visible but dimmed: never disabled silently,
+            // the section says why they do nothing now.
+            const bool enabled = !r->creative || creativeMode;
+            for (auto* c : {ctl, static_cast<juce::Component*>(&r->name), static_cast<juce::Component*>(&r->help)}) {
+                c->setEnabled(enabled);
+                c->setAlpha(enabled ? 1.0f : 0.45f);
+            }
+            const int top = y;
+            r->name.setBounds(indent, y, w - indent, 18);
             y += 20;
-            ctl->setBounds(0, y, w, 24);
+            ctl->setBounds(indent, y, w - indent, 24);
             y += 28;
-            const int h = r->help.heightFor(w);
-            r->help.setBounds(0, y, w, h);
+            const int h = r->help.heightFor(w - indent);
+            r->help.setBounds(indent, y, w - indent, h);
+            r->marker.setBounds(0, top + 2, 3, y + h - top - 2);
             y += h + 16;
         }
         for (auto* l : {&sec.note, &sec.computed}) {

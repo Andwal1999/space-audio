@@ -35,7 +35,34 @@ inline constexpr const char* spacing = "mic_spacing";
 inline constexpr const char* dry = "dry_level";
 inline constexpr const char* wet = "wet_level";
 inline constexpr const char* quality = "quality";
+
+// PHYSICAL / CREATIVE mode (docs/adr/0007-creative-mode.md). The creative values only act in CREATIVE mode.
+inline constexpr const char* mode = "mode";                                  ///< 0 = PHYSICAL, 1 = CREATIVE
+inline constexpr const char* crRoomScale = "creative_room_scale";            ///< x, uniform room scale
+inline constexpr const char* crDecay = "creative_decay_stretch";             ///< x, decay time multiplier
+inline constexpr const char* crAbsorption = "creative_wall_absorption";      ///< x, wall absorption multiplier
+inline constexpr const char* crTilt = "creative_absorption_tilt";            ///< -1..1, spectral tilt of wall absorption
+inline constexpr const char* crDensity = "creative_reflection_density";     ///< x, diffuse reflection density
+inline constexpr const char* crSpeed = "creative_speed_of_sound";            ///< x, speed of sound
+inline constexpr const char* crMediumAbs = "creative_medium_absorption";     ///< x, sound absorption of the gas
+inline constexpr const char* crStretch = "creative_ir_stretch";              ///< x, time stretch of the response
+inline constexpr const char* crFreeze = "creative_freeze";                   ///< bool, tail stops decaying
+inline constexpr const char* crFreezeTime = "creative_freeze_time";          ///< ms, freeze moment
 } // namespace pid
+
+/** IDs of the creative parameters (they change the sound only in CREATIVE mode). */
+const juce::StringArray& creativeParameterIds();
+/** True when the plugin is in CREATIVE mode. */
+bool isCreativeMode(const juce::AudioProcessorValueTreeState& state);
+/** Creative settings from the parameters (enabled = CREATIVE mode). */
+space::CreativeSettings buildCreative(const juce::AudioProcessorValueTreeState& state);
+
+/** Stable keys of the "Medium" choices (presets): air, vacuum, helium, ... */
+const juce::StringArray& mediumKeys();
+/** Stable keys of the admixture choices: none, then the same keys as mediumKeys() without vacuum. */
+const juce::StringArray& admixtureKeys();
+/** Stable keys of materialNames(): material ids of the library, then custom_porous_absorber. */
+const juce::StringArray& materialKeys();
 
 /** Parameters that change the scene (a change triggers a new simulation). */
 const juce::StringArray& sceneParameterIds();

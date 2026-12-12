@@ -1,6 +1,7 @@
 #include "space/acoustics/Simulator.h"
 #include "space/acoustics/Analysis.h"
 #include "space/acoustics/LateSynthesis.h"
+#include "space/core/Constants.h"
 #include "space/materials/Resolve.h"
 #include <algorithm>
 #include <chrono>
@@ -67,8 +68,14 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
     res.warnings = res.medium.notes;
     // Work on a copy whose room holds the materials resolved for this medium.
     SceneDesc scene = sceneIn;
-    scene.room = resolveRoom(sceneIn, res.medium, &res.warnings);
+    const CreativeSettings& cre = sceneIn.creative;
+    creative::applyGeometry(scene, cre);                 // CREATIVE: room scale (no-op in PHYSICAL mode)
+    scene.room = resolveRoom(scene, res.medium, &res.warnings);
+    creative::applyMedium(res.medium, cre);              // CREATIVE: speed of sound, medium losses, decay stretch
+    creative::applySurfaces(scene.room, cre);            // CREATIVE: wall absorption, tilt, decay stretch
     res.room = scene.room;
+    res.creativeActive = cre.active();
+    const bool frozen = cre.enabled && cre.freeze;
     const double fs = scene.sampleRate;
     const auto& sim = scene.simulation;
 
@@ -102,6 +109,7 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
             tmax = std::max({tmax, eyringT60(scene.room, res.medium, b), axialDecayBoundT60(scene.room, res.medium, b)});
         traceLength = std::clamp(1.2 * tmax + 0.1, kMinIrLengthS, kMaxIrLengthS);
     }
+    if (frozen) traceLength = std::max(traceLength, std::min(cre.freezeTimeS, creative::kFreezeLengthS) + 0.05);
 
     double radius = sim.receiverRadiusM;
     if (radius <= 0.0) {
@@ -119,10 +127,14 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         if (!scene.room.contains(r.position, radius))
             res.warnings.push_back("Receiver '" + r.name + "' is closer to a wall than the detector radius; late energy near it is less accurate.");
 
-    const auto histograms = traceRays(scene, res.medium, traceLength, radius, sim.imageSourceOrder, &res.rayStats);
+    auto histograms = traceRays(scene, res.medium, traceLength, radius, sim.imageSourceOrder, &res.rayStats);
 
     double length = traceLength;
-    if (automaticLength) {
+    if (frozen) {
+        // CREATIVE freeze: the diffuse tail holds its level from the freeze moment on.
+        for (auto& h : histograms) creative::freezeHistogram(h, cre.freezeTimeS);
+        length = creative::kFreezeLengthS;
+    } else if (automaticLength) {
         double t60 = 0.0;
         bool reached = true;
         for (const auto& h : histograms) {
@@ -147,8 +159,11 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         rr.early = renderArrivals(rr.arrivals, fs, n);
         rr.histogram = histograms[i];
         // Different seed per receiver: spaced microphones see decorrelated diffuse fields.
-        rr.late = synthesizeLate(rr.histogram, fs, n, scene.room.volume(), res.medium.speedOfSound.value,
-                                 sim.seed * 7919u + i);
+        // CREATIVE reflection density k: the density law 4 pi c^3 t^2 / V is multiplied by k, and for
+        // k < 1 its ceiling too, so the tail really becomes sparse (individual reflections audible).
+        const double density = cre.enabled ? std::clamp(cre.reflectionDensity, 0.001, 100.0) : 1.0;
+        rr.late = synthesizeLate(rr.histogram, fs, n, scene.room.volume() / density, res.medium.speedOfSound.value,
+                                 sim.seed * 7919u + i, 20000.0 * std::min(1.0, density));
         rr.ir.resize(n);
         for (std::size_t k = 0; k < n; ++k) rr.ir[k] = rr.early[k] + rr.late[k];
     };
@@ -156,6 +171,29 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
     for (std::size_t i = 1; i < scene.receivers.size(); ++i) jobs.push_back(std::async(std::launch::async, renderReceiver, i));
     renderReceiver(0);
     for (auto& j : jobs) j.get();
+
+    if (!frozen && res.lengthS >= kMaxIrLengthS - 1e-6) {
+        // The decay did not reach -60 dB within the 15 s limit (warning above): fade the last
+        // second instead of cutting the tail abruptly.
+        const auto fade = std::min<std::size_t>(static_cast<std::size_t>(fs), res.receivers.front().ir.size());
+        for (auto& rr : res.receivers)
+            for (auto* v : {&rr.early, &rr.late, &rr.ir}) {
+                const std::size_t n0 = v->size();
+                for (std::size_t i = 0; i < std::min(fade, n0); ++i)
+                    (*v)[n0 - 1 - i] *= 0.5 - 0.5 * std::cos(constants::pi * static_cast<double>(i) / static_cast<double>(fade));
+            }
+    }
+
+    if (cre.enabled && cre.irStretch != 1.0) {
+        // CREATIVE: band-limited time stretch of the finished response (all parts alike).
+        const auto maxN = static_cast<std::size_t>(kMaxIrLengthS * fs);
+        std::vector<std::future<void>> sj;
+        for (auto& rr : res.receivers)
+            for (auto* v : {&rr.early, &rr.late, &rr.ir})
+                sj.push_back(std::async(std::launch::async, [v, &cre, maxN] { *v = creative::stretch(*v, cre.irStretch, maxN); }));
+        for (auto& j : sj) j.get();
+        res.lengthS = static_cast<double>(res.receivers.front().ir.size()) / fs;
+    }
 
     res.elapsedS = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     return res;

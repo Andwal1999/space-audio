@@ -19,6 +19,7 @@ struct ReceiverResult {
 
 struct SimulationResult {
     bool silent = false;            ///< true in vacuum: nothing propagates
+    bool creativeActive = false;    ///< CREATIVE mode changed the result: it is not a physical prediction
     MediumProperties medium;
     ShoeboxRoom room;               ///< the room with materials resolved for this medium (use for Sabine/Eyring)
     double lengthS = 0;

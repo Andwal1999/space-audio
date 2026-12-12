@@ -13,7 +13,7 @@ juce::String localNumber(double v, int decimals) { return i18n::number(v, decima
 } // namespace
 
 SpaceReverbEditor::SpaceReverbEditor(SpaceReverbProcessor& p)
-    : AudioProcessorEditor(p), processor(p), roomView(p), controls(p) {
+    : AudioProcessorEditor(p), processor(p), presetBar(p), roomView(p), controls(p) {
     setLookAndFeel(&lookAndFeel);
 
     status.setFont(juce::FontOptions(12.5f));
@@ -31,6 +31,7 @@ SpaceReverbEditor::SpaceReverbEditor(SpaceReverbProcessor& p)
     addAndMakeVisible(basicButton);
     addAndMakeVisible(advancedButton);
 
+    addAndMakeVisible(presetBar);
     addAndMakeVisible(roomView);
     addAndMakeVisible(controls);
     addAndMakeVisible(response);
@@ -81,6 +82,7 @@ void SpaceReverbEditor::resized() {
     head.removeFromRight(16);
     status.setBounds(head);
     r.removeFromTop(1);
+    presetBar.setBounds(r.removeFromTop(40));
 
     controls.setBounds(r.removeFromRight(juce::jlimit(320, 420, getWidth() / 4)));
     response.setBounds(r.removeFromBottom(advanced ? 240 : 200));
@@ -107,7 +109,7 @@ void SpaceReverbEditor::updateStatus(const VisualSnapshotPtr& s) {
         else text = s->draft ? tr("status.draftOnly") : tr("status.full");
         if (!s->silent)
             text << "   |   "
-                 << trf("status.summary", {localNumber(s->scene.room.volume(), 1), localNumber(s->medium.speedOfSound.value, 1),
+                 << trf("status.summary", {localNumber(s->simulatedVolume(), 1), localNumber(s->medium.speedOfSound.value, 1),
                                            localNumber(s->decay[4].t30S, 2), juce::String(juce::roundToInt(s->elapsedS * 1000.0))});
         colour = busy ? ui::colours::textDim : ui::colours::text;
         for (const auto& w : s->warnings) {
@@ -121,6 +123,10 @@ void SpaceReverbEditor::updateStatus(const VisualSnapshotPtr& s) {
             tip << trf("status.warning", {t}) << "\n";
         }
         if (!s->warnings.empty()) text << "   |   " << trf("status.notes", {juce::String(static_cast<int>(s->warnings.size()))});
+        if (s->creativeActive) {
+            text = tr("status.creative") + "   |   " + text;
+            if (!busy) colour = ui::colours::creative.brighter(0.3f);
+        }
     }
     if (status.getText() != text) status.setText(text, juce::dontSendNotification);
     status.setColour(juce::Label::textColourId, colour);
@@ -129,6 +135,7 @@ void SpaceReverbEditor::updateStatus(const VisualSnapshotPtr& s) {
 
 void SpaceReverbEditor::timerCallback() {
     const auto s = processor.getVisualSnapshot();
+    presetBar.refresh();
     roomView.refresh(s);
     response.setSnapshot(s);
     if (s != lastSnapshot) {
