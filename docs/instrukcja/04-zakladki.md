@@ -5,15 +5,34 @@ czy tylko w ZAAWANSOWANY (Z).
 
 ## POMIESZCZENIE
 
+![Zakładka POMIESZCZENIE](img/editor_advanced.png)
+
 | Ustawienie | Zakres (domyślnie) | Tryb | Co robi |
 | --- | --- | --- | --- |
+| Kształt sali | 13 kształtów (Prostopadłościan) | P | Geometria sali. Każdy kształt jest liczony na własnej siatce 3D. |
 | Długość | 2–50 m (8 m) | P | Oś X. Z szerokością i wysokością wyznacza kubaturę, czasy dojścia odbić i częstotliwości modów. |
 | Szerokość | 2–40 m (6 m) | P | Oś Y, kierunek rozstawu mikrofonów L/P. Wąska sala daje wczesne odbicia boczne. |
 | Wysokość | 2–25 m (3,5 m) | P | Oś Z. Niski sufit daje wczesne, mocne odbicie od sufitu. |
+| Promień zaokrąglenia narożników | 0–10 m (1,5 m) | P | Tylko „Zaokrąglone narożniki”. Okrągłe narożniki rozpraszają odbicia narożne. |
+| Odchylenie ścian bocznych | 0–15° (5°) | P | Tylko „Nieregularny”. Ściany nie są równoległe, więc słabnie echo trzepoczące. |
+| Pochylenie sufitu | −15…15° (4°) | P | Tylko „Nieregularny”. Usuwa równoległą parę podłoga–sufit. |
+| Wysokość sklepienia / dachu | 0–90 % (35 %) | P | Sala ze sklepieniem, katedra, sala koncertowa, hala, kopuła: część wysokości zajęta przez sklepienie lub dach. |
+| Krzywizna sklepienia | 0–100 % (100 %) | P | 0 % = proste (dach dwuspadowy, łuk ostry, stożek), 100 % = okrągłe. Okrągłe sklepienia skupiają odbicia. |
 
-Większa sala to późniejsze odbicia i zwykle dłuższy pogłos. Kubaturę V widać w pasku stanu i w widoku 3D.
+Panel pokazuje tylko suwaki, których używa wybrany kształt (sześcian i kula mają jeden wymiar). Pod suwakami widać
+kubaturę i powierzchnię sali obliczone z siatki.
 
-> **W przygotowaniu:** inne kształty niż prostopadłościan (kopuła, tunel, cylinder, katedra…). Obecna wersja liczy salę prostopadłościenną.
+**Kształty** są w trzech rodzinach; w obrębie rodziny suwaki zmieniają salę płynnie, zmiana rodziny to skok:
+
+- **prostopadłościenne:** prostopadłościan, sześcian, nieregularny (ściany nierównoległe, pochylony sufit), zaokrąglone narożniki;
+- **sklepione:** sala ze sklepieniem, tunel, katedra (bazylika z nawami bocznymi), sala koncertowa z balkonami,
+  hala przemysłowa (dach szedowy);
+- **okrągłe:** walec, kopuła, elipsoida, kula.
+
+Płaskie powierzchnie odbijają jak lustra, zakrzywione są śledzone promieniami, więc słychać skupianie przez sklepienia
+i kopuły (kula brzmi długo i „metalicznie”, bo prawie nie rozprasza: to fizyka, nie błąd). Powierzchnie dostają materiał
+ścian, podłogi albo sufitu według kierunku, w którym są zwrócone (sklepienia i kopuły: materiał sufitu).
+Źródło i mikrofony są automatycznie trzymane wewnątrz bryły. Kształty okrągłe liczą się dłużej (do ok. 5 s w pełnej jakości).
 
 ## MATERIAŁY
 
