@@ -3,7 +3,7 @@
 Silnik fizycznej symulacji akustycznej dla produktów **SPACE REVERB** (a w przyszłości **SPACE DELAY**).
 Projektujesz przestrzeń, a pogłos jest wynikiem jej fizyki.
 
-Pełna architektura: [docs/architecture.md](docs/architecture.md). Raporty: [etap 2](docs/reports/stage2.md), [etap 2b](docs/reports/stage2b.md), [etap 3](docs/reports/stage3.md), [etap 5](docs/reports/stage5.md). Biblioteka materiałów: [docs/materials.md](docs/materials.md).
+Pełna architektura: [docs/architecture.md](docs/architecture.md). Raporty: [etap 2](docs/reports/stage2.md), [etap 2b](docs/reports/stage2b.md), [etap 3](docs/reports/stage3.md), [etap 5](docs/reports/stage5.md), [etap 6](docs/reports/stage6.md). Biblioteka materiałów: [docs/materials.md](docs/materials.md).
 
 ## Stan projektu
 
@@ -15,8 +15,9 @@ Pełna architektura: [docs/architecture.md](docs/architecture.md). Raporty: [eta
 | 3 | Biblioteka materiałów (dane z literatury, kąt padania, zależność od ośrodka, materiały własne) | gotowe |
 | 4 | Gazy i fizyka ośrodka | gotowe |
 | 5 | Model hybrydowy: mody własne poniżej podziału + akustyka geometryczna ([raport](docs/reports/stage5.md)) | gotowe |
+| 6 | Kształty sal 3D: 13 kształtów na siatce trójkątów (`engine/geometry`), odbicia i ray tracing na siatce ([raport](docs/reports/stage6.md)) | gotowe |
 | 7/8 | Interfejs z widokiem 3D, polskie opisy | gotowe |
-| 6, 9, 10 | Geometrie 3D, dopracowanie VST3, testy | planowane |
+| 9, 10 | Dopracowanie VST3, testy | planowane |
 
 ## Budowanie (Linux)
 

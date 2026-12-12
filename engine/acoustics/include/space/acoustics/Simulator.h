@@ -3,6 +3,7 @@
 #include "space/acoustics/ModalModel.h"
 #include "space/acoustics/RayTracer.h"
 #include "space/acoustics/Scene.h"
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,12 @@ struct SimulationResult {
     std::vector<DampedMode> modes;  ///< modes used (with damping), sorted by frequency
     double elapsedS = 0;
     std::vector<std::string> warnings;
+
+    // Stage 6: room shape.
+    std::shared_ptr<const geometry::RoomMesh> mesh; ///< room mesh used; null for the rectangular (shoebox) model
+    double volume = 0;              ///< m^3, of the simulated shape
+    double surfaceArea = 0;         ///< m^2
+    bool modesApproximate = false;  ///< modes of an equivalent box (shapes other than the box)
 };
 
 /**

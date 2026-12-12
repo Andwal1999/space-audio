@@ -1,0 +1,56 @@
+{
+  "name": "Etap 6: walec (cylinder) 16×16×12 m, tynk wapienny, widownia na podłodze",
+  "sampleRate": 48000,
+  "room": {
+    "type": "cylinder",
+    "dimensions": [
+      16,
+      16,
+      12
+    ]
+  },
+  "surfaces": {
+    "all": {
+      "material": "plaster_lime"
+    },
+    "floor": {
+      "material": "audience_upholstered"
+    }
+  },
+  "medium": {
+    "type": "air",
+    "temperatureC": 20,
+    "pressureKPa": 101.325,
+    "humidityPercent": 50
+  },
+  "source": {
+    "position": [
+      4.8,
+      8.0,
+      1.6
+    ]
+  },
+  "receivers": [
+    {
+      "name": "L",
+      "position": [
+        9.92,
+        8.2,
+        1.6
+      ]
+    },
+    {
+      "name": "R",
+      "position": [
+        9.92,
+        7.8,
+        1.6
+      ]
+    }
+  ],
+  "simulation": {
+    "imageSourceOrder": 3,
+    "rays": 30000,
+    "seed": 1
+  }
+}

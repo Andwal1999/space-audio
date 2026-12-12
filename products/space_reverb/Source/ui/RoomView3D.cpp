@@ -32,7 +32,7 @@ Vec3 corner(const Vec3& s, int i) { return {(i & 1) ? s.x : 0.0, (i & 2) ? s.y :
 
 bool RoomView3D::Live::operator==(const Live& o) const {
     return near(size, o.size, 1e-6) && near(src, o.src, 1e-6) && near(lis, o.lis, 1e-6) && near(micL, o.micL, 1e-6) &&
-           near(micR, o.micR, 1e-6) && vacuum == o.vacuum;
+           near(micR, o.micR, 1e-6) && vacuum == o.vacuum && shape == o.shape && mesh == o.mesh;
 }
 
 bool RoomView3D::Camera::project(const Vec3& p, juce::Point<float>& out, float* depth) const {
@@ -73,14 +73,16 @@ RoomView3D::~RoomView3D() { endGesture(); }
 RoomView3D::Live RoomView3D::readLive() const {
     auto v = [&](const char* id) { return static_cast<double>(processor.state.getRawParameterValue(id)->load()); };
     Live l;
-    l.size = {v(pid::length), v(pid::width), v(pid::height)};
-    l.src = {v(pid::srcX) * l.size.x, v(pid::srcY) * l.size.y, v(pid::srcZ) * l.size.z};
-    l.lis = {v(pid::lisX) * l.size.x, v(pid::lisY) * l.size.y, v(pid::lisZ) * l.size.z};
-    // Same microphone placement as buildScene(): AB pair along the width, kept inside the room.
-    const double half = 0.5 * v(pid::spacing);
-    auto clampY = [&](double y) { return juce::jlimit(0.05 * l.size.y, 0.95 * l.size.y, y); };
-    l.micL = {l.lis.x, clampY(l.lis.y + half), l.lis.z};
-    l.micR = {l.lis.x, clampY(l.lis.y - half), l.lis.z};
+    // Same geometry and placement as buildScene(): what is drawn is what is simulated.
+    const auto shape = buildShape(processor.state);
+    l.size = roomSize(processor.state);
+    l.shape = static_cast<int>(shape.kind);
+    l.mesh = roomMesh(shape, l.size);
+    const auto pos = computePositions(processor.state);
+    l.src = pos.source;
+    l.lis = pos.listener;
+    l.micL = pos.micL;
+    l.micR = pos.micR;
     l.vacuum = juce::roundToInt(v(pid::medium)) == 1;
     return l;
 }
@@ -115,7 +117,7 @@ RoomView3D::Camera RoomView3D::makeCamera() const {
 bool RoomView3D::snapshotMatches(const Live& l) const {
     if (!snapshot) return false;
     const auto& sc = snapshot->scene;
-    return near(sc.room.size, l.size) && near(sc.source.position, l.src) && !sc.receivers.empty() &&
+    return static_cast<int>(sc.shape.kind) == l.shape && near(sc.room.size, l.size) && near(sc.source.position, l.src) && !sc.receivers.empty() &&
            near(sc.receivers[0].position, l.micL) && (snapshot->silent == l.vacuum);
 }
 
@@ -138,7 +140,73 @@ void RoomView3D::paint(juce::Graphics& g) {
     drawOverlay(g, l, valid);
 }
 
+void RoomView3D::drawMesh(juce::Graphics& g, const Camera& c, const Live& l) const {
+    const auto& m = *l.mesh;
+    // Far side of the room seen from outside: triangles whose inward normal faces the camera, drawn back
+    // to front. Brightness = how reflective the slot's material is, plus soft shading to show curvature.
+    struct Tri { float depth; int index; };
+    std::vector<Tri> list;
+    list.reserve(m.triangles.size());
+    for (std::size_t i = 0; i < m.triangles.size(); ++i) {
+        const auto& t = m.triangles[i];
+        const Vec3 ctr = (m.vertices[t.v[0]] + m.vertices[t.v[1]] + m.vertices[t.v[2]]) * (1.0 / 3.0);
+        if (t.normal.dot(c.eye - ctr) <= 0.0) continue;
+        list.push_back({static_cast<float>((ctr - c.eye).dot(c.fwd)), static_cast<int>(i)});
+    }
+    std::sort(list.begin(), list.end(), [](const Tri& a, const Tri& b) { return a.depth > b.depth; });
+
+    std::array<float, 6> reflect;
+    reflect.fill(0.5f);
+    std::array<juce::String, 6> names;
+    if (snapshot && snapshot->scene.shape.kind == static_cast<space::geometry::ShapeKind>(l.shape)) {
+        for (std::size_t k = 0; k < 6; ++k) {
+            const auto& mat = snapshot->scene.room.surfaces[k];
+            double a = 0;
+            for (double v : mat.absorption) a += v;
+            reflect[k] = static_cast<float>(1.0 - a / static_cast<double>(mat.absorption.size()));
+            names[k] = i18n::trName(juce::String::fromUTF8(mat.name.c_str()));
+        }
+    }
+    std::array<Vec3, 6> labelSum{};
+    std::array<double, 6> labelArea{};
+    const Vec3 light = Vec3{0.3, -0.5, 0.8}.normalized();
+    for (const auto& item : list) {
+        const auto& t = m.triangles[static_cast<std::size_t>(item.index)];
+        juce::Point<float> q[3];
+        if (!c.project(m.vertices[t.v[0]], q[0]) || !c.project(m.vertices[t.v[1]], q[1]) || !c.project(m.vertices[t.v[2]], q[2])) continue;
+        juce::Path path;
+        path.addTriangle(q[0], q[1], q[2]);
+        const auto slot = static_cast<std::size_t>(t.slot);
+        const float shade = 0.75f + 0.25f * static_cast<float>(std::abs(t.normal.dot(light)));
+        auto fill = l.vacuum ? juce::Colour(0xff1a1c22)
+                             : juce::Colour(0xff1e2633).interpolatedWith(juce::Colour(0xff3c4a5e), reflect[slot]);
+        fill = fill.withMultipliedBrightness(shade);
+        g.setColour(fill.withAlpha(t.slot == 4 ? 0.95f : 0.8f));
+        g.fillPath(path);
+        g.strokePath(path, juce::PathStrokeType(0.5f)); // closes hairline gaps between neighbours
+        const Vec3 ctr = (m.vertices[t.v[0]] + m.vertices[t.v[1]] + m.vertices[t.v[2]]) * (1.0 / 3.0);
+        labelSum[slot] += ctr * t.area;
+        labelArea[slot] += t.area;
+    }
+    if (edgesMesh != l.mesh) { edgesMesh = l.mesh; edges = m.featureEdges(); }
+    g.setColour(colours::textDim.withAlpha(0.7f));
+    for (const auto& e : edges) {
+        juce::Point<float> a, b;
+        if (c.project(e[0], a) && c.project(e[1], b)) g.drawLine({a, b}, 1.1f);
+    }
+    if (l.vacuum) return;
+    g.setFont(juce::FontOptions(11.0f));
+    g.setColour(colours::textDim.withAlpha(0.8f));
+    for (std::size_t k = 0; k < 6; ++k) {
+        if (names[k].isEmpty() || labelArea[k] < 0.08 * m.totalArea() / 6.0) continue;
+        juce::Point<float> centre;
+        if (c.project(labelSum[k] * (1.0 / labelArea[k]), centre))
+            g.drawFittedText(names[k], juce::Rectangle<int>(160, 28).withCentre(centre.toInt()), juce::Justification::centred, 2);
+    }
+}
+
 void RoomView3D::drawRoom(juce::Graphics& g, const Camera& c, const Live& l) const {
+    if (l.mesh) return drawMesh(g, c, l);
     const auto& s = l.size;
     juce::Point<float> pts[8];
     bool ok[8];
@@ -212,6 +280,27 @@ void RoomView3D::drawPaths(juce::Graphics& g, const Camera& c, const Live& l) co
     std::sort(list.begin(), list.end(), [](auto* a, auto* b) { return a->order > b->order; });
 
     for (const auto* a : list) {
+        if (!a->reflectionPoints.empty() || (l.mesh && a->order == 0)) {
+            // Mesh room: the engine gives the reflection points of each validated path.
+            juce::Path path;
+            bool ok = true;
+            std::vector<Vec3> pts{l.src};
+            pts.insert(pts.end(), a->reflectionPoints.begin(), a->reflectionPoints.end());
+            pts.push_back(R);
+            for (std::size_t k = 0; k < pts.size() && ok; ++k) {
+                juce::Point<float> q;
+                ok = c.project(pts[k], q);
+                if (k == 0) path.startNewSubPath(q); else path.lineTo(q);
+            }
+            if (!ok) continue;
+            double amp = 0;
+            for (double v : a->amplitude) amp += v;
+            amp = amp / static_cast<double>(a->amplitude.size()) * std::max(a->distanceM, 1.0);
+            g.setColour(colours::order(a->order).withAlpha(juce::jlimit(0.12f, 0.95f, static_cast<float>(0.12 + 0.83 * amp))));
+            g.strokePath(path, juce::PathStrokeType(a->order == 0 ? 1.8f : 1.1f));
+            continue;
+        }
+        if (l.mesh) continue;
         // Unfold: straight line receiver -> image source; every crossing of a wall plane is a reflection point.
         const Vec3 I = a->imagePosition;
         const Vec3 d = I - R;
@@ -268,7 +357,10 @@ void RoomView3D::drawOverlay(juce::Graphics& g, const Live& l, bool pathsValid) 
     auto r = getLocalBounds().reduced(10);
     g.setFont(juce::FontOptions(13.0f, juce::Font::bold));
     g.setColour(colours::text);
-    g.drawText(trf("view.dims", {num(l.size.x, 2), num(l.size.y, 2), num(l.size.z, 2), num(l.size.x * l.size.y * l.size.z, 1)}),
+    const double volume = l.mesh ? l.mesh->volume() : l.size.x * l.size.y * l.size.z;
+    const auto& shapes = shapeNames();
+    g.drawText(shapes[juce::jlimit(0, shapes.size() - 1, l.shape)] + "  ·  " +
+                   trf("view.dims", {num(l.size.x, 2), num(l.size.y, 2), num(l.size.z, 2), num(volume, 1)}),
                r.removeFromTop(22), juce::Justification::centredLeft);
 
     // Legend (paths) with the order selector buttons on the right of it.

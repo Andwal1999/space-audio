@@ -1,0 +1,60 @@
+{
+  "name": "Etap 6: kopula (dome) 20×20×16 m, tynk wapienny, widownia na podłodze",
+  "sampleRate": 48000,
+  "room": {
+    "type": "dome",
+    "dimensions": [
+      20,
+      20,
+      16
+    ],
+    "shape": {
+      "vaultFraction": 0.6,
+      "curvature": 1.0
+    }
+  },
+  "surfaces": {
+    "all": {
+      "material": "plaster_lime"
+    },
+    "floor": {
+      "material": "audience_upholstered"
+    }
+  },
+  "medium": {
+    "type": "air",
+    "temperatureC": 20,
+    "pressureKPa": 101.325,
+    "humidityPercent": 50
+  },
+  "source": {
+    "position": [
+      6.0,
+      10.0,
+      1.6
+    ]
+  },
+  "receivers": [
+    {
+      "name": "L",
+      "position": [
+        12.4,
+        10.2,
+        1.6
+      ]
+    },
+    {
+      "name": "R",
+      "position": [
+        12.4,
+        9.8,
+        1.6
+      ]
+    }
+  ],
+  "simulation": {
+    "imageSourceOrder": 3,
+    "rays": 30000,
+    "seed": 1
+  }
+}

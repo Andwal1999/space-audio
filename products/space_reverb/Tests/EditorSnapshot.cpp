@@ -85,6 +85,24 @@ int main(int argc, char** argv) {
     setParam(proc, pid::medium, 1.0f);
     pump(proc, 5000);
     ok = save(*ed, dir.getChildFile("editor_vacuum.png")) && ok;
+    setParam(proc, pid::medium, 0.0f);
+
+    // Stage 6: room shapes (ROOM tab shows the shape controls of each shape).
+    clickButton(*ed, juce::String::fromUTF8("POMIESZCZENIE"));
+    struct ShapeShot { int kind; const char* file; float L, W, H; };
+    const ShapeShot shots[] = {{2, "shape_irregular", 20, 14, 9}, {4, "shape_vaulted", 24, 14, 14}, {6, "shape_cathedral", 40, 20, 22},
+                               {7, "shape_concert_hall", 36, 22, 17}, {8, "shape_industrial", 40, 24, 12}, {5, "shape_tunnel", 40, 8, 6},
+                               {10, "shape_dome", 20, 20, 16}, {12, "shape_sphere", 16, 16, 16}};
+    for (const auto& sh : shots) {
+        setParam(proc, pid::length, sh.L);
+        setParam(proc, pid::width, sh.W);
+        setParam(proc, pid::height, sh.H);
+        setParam(proc, pid::shape, static_cast<float>(sh.kind));
+        pump(proc, 60000);
+        if (auto s = proc.getVisualSnapshot())
+            std::printf("%s: V = %.1f m3, %zu arrivals, %d warnings\n", sh.file, s->volume, s->arrivals.size(), static_cast<int>(s->warnings.size()));
+        ok = save(*ed, dir.getChildFile(juce::String(sh.file) + ".png")) && ok;
+    }
 
     ed.reset();
     proc.releaseResources();
