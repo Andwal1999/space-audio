@@ -289,6 +289,8 @@ long residentKb() {
     return -1;
 }
 
+double buildMediumSpeed(SpaceReverbProcessor& p) { return space::computeMedium(buildMedium(p.state)).speedOfSound.value; }
+
 // ================================================================================================
 void testLatency() {
     std::printf("\n== Opóźnienie\n");
@@ -316,14 +318,21 @@ void testLatency() {
         const auto yw = run(*p, x, 256);
         const auto sc = buildScene(p->state, fs, false);
         const double d = (sc.receivers[0].position - sc.source.position).length();
-        const double c = 343.0;
-        std::size_t first = 0;
-        double wp = 0.0;
-        for (float v : yw[0]) wp = std::max(wp, static_cast<double>(std::abs(v)));
-        for (std::size_t i = 0; i < yw[0].size(); ++i) if (std::abs(yw[0][i]) > 0.01 * wp) { first = i; break; }
-        const double ms = (static_cast<double>(first) - 1000.0) / fs * 1000.0;
-        metric("opóźnienie", "pierwszy dźwięk mokry (-40 dB) po impulsie [ms]; dźwięk bezpośredni d/c = " + juce::String(d / c * 1000.0, 2).toStdString() + " ms", ms, "~ d/c");
-        check(std::abs(ms - d / c * 1000.0) < 1.5, "ścieżka mokra zaczyna się w czasie przelotu dźwięku d/c");
+        const double c = buildMediumSpeed(*p);
+        // The strongest arrival of the wet path is the direct sound at d / c.
+        std::size_t peak2 = 0;
+        for (std::size_t i = 0; i < yw[0].size(); ++i) if (std::abs(yw[0][i]) > std::abs(yw[0][peak2])) peak2 = i;
+        const double ms = (static_cast<double>(peak2) - 1000.0) / fs * 1000.0;
+        metric("opóźnienie", "szczyt ścieżki mokrej po impulsie [ms]; d/c = " + juce::String(d / c * 1000.0, 2).toStdString() + " ms (fs " + std::to_string(static_cast<int>(fs)) + ")", ms, "d/c +- 0.1 ms");
+        check(std::abs(ms - d / c * 1000.0) < 0.1, "dźwięk bezpośredni w ścieżce mokrej dokładnie po czasie przelotu d/c");
+        // Nothing may arrive before the direct sound (causality). Level of the wet signal earlier than
+        // d/c - 1 ms, relative to its peak.
+        const auto before = static_cast<std::size_t>(1000.0 + (d / c - 0.001) * fs);
+        double pre = 0.0;
+        for (std::size_t i = 0; i < before; ++i) pre = std::max(pre, static_cast<double>(std::abs(yw[0][i])));
+        const double preDb = db20(pre / std::abs(yw[0][peak2]));
+        metric("opóźnienie", "sygnał mokry wcześniej niż d/c - 1 ms [dB wzgl. szczytu] (fs " + std::to_string(static_cast<int>(fs)) + ")", preDb, "< -60");
+        check(preDb < -60.0, "nic nie dociera przed dźwiękiem bezpośrednim (przyczynowość)", true);
     }
 }
 
@@ -548,8 +557,9 @@ std::vector<CpuResult> testCpu(const char* scenario, const std::function<void(Sp
     return out;
 }
 
-void testSoak(double seconds) {
-    std::printf("\n== Długa praca (soak): %.0f s audio z automatyzacją\n", seconds);
+void testSoak(double seconds, bool realTime) {
+    std::printf("\n== Długa praca (soak): %.0f s audio z automatyzacją%s\n", seconds, realTime ? ", w tempie czasu rzeczywistego" : "");
+    const auto wallStart = std::chrono::steady_clock::now();
     const double fs = 48000.0;
     const int block = 256;
     auto p = makeProcessor(fs, block);
@@ -588,7 +598,13 @@ void testSoak(double seconds) {
                 acc += static_cast<double>(v) * v; ++accN;
             }
         if (accN >= static_cast<std::size_t>(60.0 * fs * 2)) { minuteRms.push_back(std::sqrt(acc / static_cast<double>(accN))); acc = 0.0; accN = 0; }
-        if (pos % (64 * block) == 0) juce::Thread::sleep(1); // give the worker time, like a real-time host would
+        if (realTime) {
+            // Pace like a host: never run ahead of the wall clock.
+            const double ahead = static_cast<double>(pos + block) / fs - std::chrono::duration<double>(std::chrono::steady_clock::now() - wallStart).count();
+            if (ahead > 0.002) juce::Thread::sleep(static_cast<int>(ahead * 1000.0));
+        } else if (pos % (64 * block) == 0) {
+            juce::Thread::sleep(1); // give the worker some time
+        }
         if (rssStart < 0 && pos > static_cast<std::size_t>(30.0 * fs)) rssStart = residentKb();
     }
     juce::Thread::sleep(500);
@@ -733,7 +749,7 @@ int main(int argc, char** argv) {
     metric("cpu", "konfiguracje, w których 0.1 % bloków przekracza czas bloku (ryzyko trzasków)", overruns, "0");
     check(overruns == 0, "żaden blok (p99.9) nie przekracza czasu bloku", true);
 
-    testSoak(quick ? 60.0 : 600.0);
+    testSoak(quick ? 60.0 : 600.0, !quick);
 
     metric("czas rzeczywisty", "processBlock: wywołań łącznie", static_cast<double>(rt.blocks));
     metric("czas rzeczywisty", "processBlock: alokacje pamięci łącznie", static_cast<double>(rt.heap), "0");
