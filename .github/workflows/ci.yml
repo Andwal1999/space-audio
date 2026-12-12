@@ -87,7 +87,7 @@ jobs:
           if ($bad) { "Missing after install:"; $bad; Get-Content install.log; exit 1 }
           $un = "$env:ProgramFiles\SPACE\SPACE REVERB\unins000.exe"
           $p = Start-Process $un -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
-          for ($i = 0; $i -lt 30 -and ($must | Where-Object { Test-Path -LiteralPath $_ })); $i++) { Start-Sleep -Seconds 1 }
+          for ($i = 0; $i -lt 30 -and ($must | Where-Object { Test-Path -LiteralPath $_ }); $i++) { Start-Sleep -Seconds 1 }
           $left = $must | Where-Object { Test-Path -LiteralPath $_ }
           if ($p.ExitCode -ne 0 -or $left) { "Left after uninstall:"; $left; exit 1 }
           "Installer OK: $($exe.Name)"
