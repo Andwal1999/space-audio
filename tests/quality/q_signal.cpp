@@ -102,9 +102,13 @@ TEST_CASE("Example scenes give stable, decaying impulse responses", "[quality][e
                 INFO("IR length " << r.lengthS << " s, end level " << endDb << " dB");
                 REQUIRE(r.lengthS >= kMaxIrLengthS - 1e-9); // only the 15 s limit may cut a tail early
             }
-            // Energy in the last 10 % of the IR far below the first 10 %: it decays, nothing builds up.
+            // It decays and nothing builds up: the energy of each tenth of the IR is not above the
+            // previous tenth (+0.5 dB for the randomness of the tail), and the last tenth is >= 30 dB below
+            // the first (a 24 s decay cut at 15 s is the slowest case).
             const std::size_t n = ir.size();
-            REQUIRE(energy(ir, 9 * n / 10) < 1e-4 * energy(ir, 0, n / 10));
+            for (std::size_t k = 2; k < 10; ++k)
+                REQUIRE(energy(ir, k * n / 10, (k + 1) * n / 10) < 1.12 * energy(ir, (k - 1) * n / 10, k * n / 10));
+            REQUIRE(energy(ir, 9 * n / 10) < 1e-3 * energy(ir, 0, n / 10));
             // DC: the mean of a reverb IR is small compared to its RMS (no offset, no LF drift).
             const double rms = std::sqrt(energy(ir) / static_cast<double>(n));
             const double dc = std::abs(sum / static_cast<double>(n));
@@ -185,26 +189,40 @@ TEST_CASE("Diffuse tail is dense, not grainy, and has no periodic (metallic) str
     REQUIRE(worst < 0.1);
 }
 
-TEST_CASE("Late tail colour follows the absorption: flat for frequency-independent walls", "[quality][tail]") {
-    // Uniform, frequency-independent absorption in a small room (air absorption small below 4 kHz):
-    // the reverberant energy per octave must be equal within 1.5 dB from 125 Hz to 4 kHz.
-    // Any extra colour would come from the renderer, not from the room.
-    auto s = uniformRoom({6, 5, 3}, 0.3, 1.0);
-    s.simulation.rayCount = 30000;
-    const auto r = simulate(s);
-    const auto& rr = r.receivers[0];
-    const auto bands = BandFilterBank::split(rr.late, s.sampleRate, BandFilterBank::kAnalysisTransition);
-    std::vector<double> e;
-    for (std::size_t b = 1; b <= 6; ++b) {
-        const double m = r.medium.energyAttenuationPerM(b);
-        // Remove the (physical) air-absorption share of the decay so only renderer colour remains.
+TEST_CASE("Hybrid model: flat colour, no hole and no double counting at the wave/geometric crossover", "[quality][tail][hybrid]") {
+    // Frequency-independent absorption and full scattering: diffuse-field theory predicts the same
+    // reverberant energy 16 pi (1 - a) / (A + 4 m V) in every band. Below the crossover the modes render
+    // the sound, above it the image sources and rays. A gap or an overlap between the two models would
+    // show as a dip or a bump in the bands around the crossover (87 Hz here); a coloured renderer as a
+    // tilt. Large room (dense modes), three source/receiver positions, 63 Hz - 4 kHz, limit +-2.5 dB.
+    const Vec3 size{20, 14, 9};
+    const std::array<std::pair<Vec3, Vec3>, 3> positions = {{
+        {{0.27 * 20, 0.38 * 14, 0.41 * 9}, {0.71 * 20, 0.57 * 14, 0.47 * 9}},
+        {{0.6 * 20, 0.2 * 14, 0.7 * 9}, {0.15 * 20, 0.8 * 14, 0.3 * 9}},
+        {{0.5 * 20, 0.5 * 14, 0.5 * 9}, {0.3 * 20, 0.33 * 14, 0.6 * 9}}}};
+    double worst = 0.0;
+    for (std::size_t k = 0; k < positions.size(); ++k) {
+        auto s = uniformRoom(size, 0.25, 1.0);
+        s.source.position = positions[k].first;
+        s.receivers[0].position = positions[k].second;
+        s.simulation.rayCount = 30000;
+        const auto r = simulate(s);
+        const auto& rr = r.receivers[0];
+        const auto direct = renderArrivals({rr.arrivals[0]}, s.sampleRate, rr.ir.size());
+        std::vector<double> rev(rr.ir.size());
+        for (std::size_t i = 0; i < rev.size(); ++i) rev[i] = rr.ir[i] - direct[i];
+        const auto bands = BandFilterBank::split(rev, s.sampleRate, BandFilterBank::kAnalysisTransition);
         const double S = r.room.totalSurfaceArea(), V = r.room.volume();
-        const double airFactor = (-S * std::log(0.7) + 4.0 * m * V) / (-S * std::log(0.7));
-        e.push_back(energy(bands[b]) / BandFilterBank::whiteNoiseEnergyFraction(b, s.sampleRate, BandFilterBank::kAnalysisTransition) * airFactor);
+        for (std::size_t b = 0; b <= 6; ++b) {
+            const double m = r.medium.energyAttenuationPerM(b);
+            const double theory = 16.0 * 3.141592653589793 * 0.75 / (-S * std::log(0.75) + 4.0 * m * V);
+            const double dev = db10(energy(bands[b]) / BandFilterBank::whiteNoiseEnergyFraction(b, s.sampleRate, BandFilterBank::kAnalysisTransition) / theory);
+            INFO("position " << k << " band " << kBandNames[b] << " deviation " << dev << " dB");
+            REQUIRE(std::abs(dev) < 2.5);
+            worst = std::max(worst, std::abs(dev));
+        }
     }
-    const double lo = *std::min_element(e.begin(), e.end()), hi = *std::max_element(e.begin(), e.end());
-    metric("barwa", "rozrzut energii ogona w oktawach 125 Hz-4 kHz (ściany bez zależności od częstotliwości) [dB]", db10(hi / lo), "< 1.5");
-    REQUIRE(db10(hi / lo) < 1.5);
+    metric("barwa", "sala 20x14x9 (podział fal/geometria 87 Hz), 3 pozycje: maks. odchyłka energii pasm 63 Hz-4 kHz od teorii [dB]", worst, "< 2.5");
 }
 
 TEST_CASE("Results do not depend on the sample rate (44.1 to 192 kHz)", "[quality][samplerate]") {

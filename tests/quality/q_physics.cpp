@@ -7,10 +7,13 @@
 #include "QualityUtil.h"
 #include "space/acoustics/Analysis.h"
 #include "space/acoustics/ImageSource.h"
+#include "space/acoustics/ModalModel.h"
 #include "space/acoustics/Modes.h"
+#include "space/core/FFT.h"
 #include "space/acoustics/Simulator.h"
 #include "space/core/Constants.h"
 #include "catch_amalgamated.hpp"
+#include <algorithm>
 #include <cmath>
 #include <sstream>
 
@@ -218,4 +221,77 @@ TEST_CASE("Reverberant energy agrees with diffuse-field theory", "[quality][phys
             REQUIRE(std::abs(errDb) < 1.5);
         }
     }
+}
+
+TEST_CASE("Hybrid model: the low-frequency response rings at the room's eigenfrequencies with their damping", "[quality][physics][hybrid]") {
+    // A hard 7 x 5 x 3 m room, source and receiver near opposite corners (every mode excited). The
+    // spectrum of the rendered IR must have its resonance peaks at the analytic mode frequencies, and
+    // the decay of the lowest mode (isolated, 24.5 Hz) must follow the modal damping of ModalModel.
+    auto s = uniformRoom({7, 5, 3}, 0.06, 0.1);
+    s.source.position = {0.3, 0.3, 0.3};
+    s.receivers[0].position = {6.7, 4.7, 2.7};
+    s.simulation.rayCount = 4000;
+    s.simulation.maxTimeS = 8.0; // longer than any mode's T60 here, so the decay fit sees no truncation
+    const auto r = simulate(s);
+    const auto& ir = r.receivers[0].ir;
+    const double fs = s.sampleRate;
+    std::vector<std::complex<double>> spec(nextPowerOfTwo(std::max<std::size_t>(ir.size(), static_cast<std::size_t>(8 * fs))));
+    for (std::size_t i = 0; i < ir.size(); ++i) spec[i] = ir[i];
+    fft(spec, false);
+    const double df = fs / static_cast<double>(spec.size());
+    auto mag = [&](double f) { return std::abs(spec[static_cast<std::size_t>(std::lround(f / df))]); };
+    const auto modes = dampedShoeboxModes(r.room, r.medium, 60.0);
+    int checked = 0;
+    double worstHz = 0.0;
+    for (std::size_t k = 0; k < modes.size(); ++k) {
+        const double f0 = modes[k].mode.frequencyHz;
+        // Only modes separated from their neighbours by > 3 Hz have a peak of their own.
+        const double prev = k > 0 ? modes[k - 1].mode.frequencyHz : 0.0, next = k + 1 < modes.size() ? modes[k + 1].mode.frequencyHz : 1e9;
+        if (f0 - prev < 3.0 || next - f0 < 3.0) continue;
+        double bestF = f0, best = 0.0;
+        for (double f = f0 - 1.5; f <= f0 + 1.5; f += df) if (mag(f) > best) { best = mag(f); bestF = f; }
+        INFO("mode (" << modes[k].mode.nx << "," << modes[k].mode.ny << "," << modes[k].mode.nz << ") " << f0 << " Hz, peak at " << bestF);
+        // A peak: clearly above the response half-way to the neighbouring modes.
+        REQUIRE(best > 2.0 * mag(0.5 * (f0 + prev)));
+        REQUIRE(std::abs(bestF - f0) < 0.5);
+        worstHz = std::max(worstHz, std::abs(bestF - f0));
+        ++checked;
+    }
+    metric("fizyka", "pokój 7x5x3: rezonanse w odpowiedzi vs mody analityczne do 60 Hz, maks. odchyłka [Hz]", worstHz, "< 0.5");
+    metric("fizyka", "pokój 7x5x3: liczba sprawdzonych modów", checked, ">= 4");
+    REQUIRE(checked >= 4);
+
+    // Decay of the (1,0,0) mode: Gaussian band-pass around it (sigma 1 Hz: short time kernel, no long
+    // filter tails) and a straight-line fit of the envelope in dB over 30 dB, starting after the onset.
+    const auto& m1 = modes.front();
+    REQUIRE(m1.mode.nx == 1);
+    std::vector<std::complex<double>> narrow(spec.size());
+    for (std::size_t i = 0; i <= spec.size() / 2; ++i) {
+        const double f = static_cast<double>(i) * df;
+        const double g = std::exp(-0.5 * std::pow((f - m1.mode.frequencyHz) / 1.0, 2.0));
+        narrow[i] = spec[i] * g;
+        if (i > 0 && i < spec.size() / 2) narrow[spec.size() - i] = spec[spec.size() - i] * g;
+    }
+    fft(narrow, true);
+    const auto win = static_cast<std::size_t>(0.05 * fs);
+    std::vector<double> tdb, ldb;
+    double startDb = 0.0;
+    for (std::size_t w0 = static_cast<std::size_t>(0.4 * fs); w0 + win < ir.size(); w0 += win) {
+        double e = 0.0;
+        for (std::size_t i = w0; i < w0 + win; ++i) e += narrow[i].real() * narrow[i].real();
+        const double l = db10(e);
+        if (tdb.empty()) startDb = l;
+        if (l < startDb - 30.0) break;
+        tdb.push_back(static_cast<double>(w0) / fs); ldb.push_back(l);
+    }
+    REQUIRE(tdb.size() > 10);
+    double sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for (std::size_t i = 0; i < tdb.size(); ++i) { sx += tdb[i]; sy += ldb[i]; sxx += tdb[i] * tdb[i]; sxy += tdb[i] * ldb[i]; }
+    const double nPts = static_cast<double>(tdb.size());
+    const double slope = (nPts * sxy - sx * sy) / (nPts * sxx - sx * sx); // dB/s
+    const double t60 = -60.0 / slope;
+    const double rel = t60 / m1.t60S() - 1.0;
+    metric("fizyka", "mod (1,0,0) 24.5 Hz: T60 z odpowiedzi vs tłumienie modelu modalnego [%]", 100.0 * rel, "|x| < 15");
+    INFO("T60 measured " << t60 << " model " << m1.t60S());
+    REQUIRE(std::abs(rel) < 0.15);
 }
