@@ -1,5 +1,6 @@
 // spacecli: render a SPACE scene (JSON) to impulse responses, a report and listening examples.
 #include "Report.h"
+#include "Materials.h"
 #include "space/core/Constants.h"
 #include "space/core/FFT.h"
 #include "space/core/Random.h"
@@ -21,7 +22,8 @@ int usage() {
                  "  spacecli render <scene.json> <output-dir> [--input dry.wav]\n"
                  "  spacecli print-scene <scene.json>\n"
                  "  spacecli medium <gas|composition> [tempC] [pressureKPa] [humidity%]\n"
-                 "      e.g. spacecli medium helium 20 101.325 0   or   spacecli medium helium:0.8,oxygen:0.2\n";
+                 "      e.g. spacecli medium helium 20 101.325 0   or   spacecli medium helium:0.8,oxygen:0.2\n"
+                 "  spacecli materials            (Markdown table of the built-in material library)\n";
     return 2;
 }
 
@@ -141,6 +143,10 @@ int printMedium(int argc, char** argv) {
 }
 
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "materials") {
+        try { std::cout << spacecli::materialsMarkdown(); return 0; }
+        catch (const std::exception& e) { std::cerr << "error: " << e.what() << "\n"; return 1; }
+    }
     if (argc < 3) return usage();
     const std::string cmd = argv[1];
     try {

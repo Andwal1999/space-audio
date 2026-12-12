@@ -1,0 +1,964 @@
+{
+ "format": "space-materials",
+ "version": 1,
+ "notes_pl": "Biblioteka materiałów SPACE. Współczynniki pochłaniania (pole rozproszone) w pasmach oktawowych od 125 Hz; pasma 63 Hz i 16 kHz (oraz 8 kHz, gdy źródło go nie podaje) są ekstrapolowane przez powielenie najbliższego pasma i oznaczone jako szacunek. Rozpraszanie bez źródła jest liczone z szacowanej chropowatości powierzchni.",
+ "materials": [
+  {
+   "id": "hard_average",
+   "category": "Twarde powierzchnie",
+   "name_pl": "Twarda powierzchnia (średnia)",
+   "name_en": "Hard surface (average)",
+   "description_pl": "Średnia dla twardych ścian: cegła, tynk, twarde podłogi.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.02,
+     0.02,
+     0.03,
+     0.03,
+     0.04,
+     0.05,
+     0.05
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'hard_surface'",
+    "source_description_en": "Walls, hard surfaces average (brick walls, plaster, hard floors, etc.)"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.001
+   }
+  },
+  {
+   "id": "concrete_rough",
+   "category": "Beton",
+   "name_pl": "Beton surowy",
+   "name_en": "Rough concrete",
+   "description_pl": "Beton bez wykończenia, szorstki.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.02,
+     0.03,
+     0.03,
+     0.03,
+     0.04,
+     0.07,
+     0.07
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'rough_concrete'",
+    "source_description_en": "Rough concrete"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.003
+   }
+  },
+  {
+   "id": "concrete_smooth",
+   "category": "Beton",
+   "name_pl": "Beton gładki, niemalowany",
+   "name_en": "Smooth unpainted concrete",
+   "description_pl": "Gładka powierzchnia betonowa.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.01,
+     0.01,
+     0.02,
+     0.02,
+     0.02,
+     0.05,
+     0.05
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'unpainted_concrete'",
+    "source_description_en": "Smooth unpainted concrete"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.0005
+   }
+  },
+  {
+   "id": "brick_rendered",
+   "category": "Cegła",
+   "name_pl": "Cegła otynkowana",
+   "name_en": "Rendered brickwork",
+   "description_pl": "Mur ceglany pokryty tynkiem.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.01,
+     0.02,
+     0.02,
+     0.03,
+     0.03,
+     0.04,
+     0.04
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'brickwork'",
+    "source_description_en": "Walls, rendered brickwork"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.001
+   }
+  },
+  {
+   "id": "brick_deep_joints",
+   "category": "Cegła",
+   "name_pl": "Cegła z głęboką spoiną (10 mm)",
+   "name_en": "Brickwork, 10 mm deep pointing",
+   "description_pl": "Gładka cegła ze spoinami cofniętymi o 10 mm; spoiny pochłaniają wysokie tony.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.08,
+     0.09,
+     0.12,
+     0.16,
+     0.22,
+     0.24,
+     0.24
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'smooth_brickwork_10mm_pointing'",
+    "source_description_en": "Smooth brickwork, 10 mm deep pointing, pit sand mortar"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.005
+   }
+  },
+  {
+   "id": "stone_limestone",
+   "category": "Kamień",
+   "name_pl": "Kamień wapienny (ściana)",
+   "name_en": "Limestone wall",
+   "description_pl": "Ściana z kamienia wapiennego, jak w starych kościołach.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.02,
+     0.02,
+     0.03,
+     0.04,
+     0.05,
+     0.05,
+     0.05
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'limestone_wall'",
+    "source_description_en": "Limestone walls"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.008
+   }
+  },
+  {
+   "id": "stone_marble",
+   "category": "Kamień",
+   "name_pl": "Marmur (podłoga)",
+   "name_en": "Marble floor",
+   "description_pl": "Polerowana posadzka marmurowa.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.01,
+     0.01,
+     0.01,
+     0.02,
+     0.02,
+     0.02,
+     0.02
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'marble_floor'",
+    "source_description_en": "Marble floor"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.0003
+   }
+  },
+  {
+   "id": "ceramic_tiles",
+   "category": "Kamień",
+   "name_pl": "Płytki ceramiczne",
+   "name_en": "Ceramic tiles",
+   "description_pl": "Gładkie płytki ceramiczne, np. łazienka.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.01,
+     0.01,
+     0.01,
+     0.02,
+     0.02,
+     0.02,
+     0.02
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'ceramic_tiles'",
+    "source_description_en": "Ceramic tiles with a smooth surface"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.0003
+   }
+  },
+  {
+   "id": "wood_16mm",
+   "category": "Drewno",
+   "name_pl": "Deski 16 mm na legarach",
+   "name_en": "16 mm wood on 40 mm studs",
+   "description_pl": "Okładzina z desek 16 mm na legarach 40 mm; deski drgają i pochłaniają basy.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.18,
+     0.12,
+     0.1,
+     0.09,
+     0.08,
+     0.07,
+     0.07
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'wood_16mm'",
+    "source_description_en": "16 mm wood on 40 mm studs"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.002
+   }
+  },
+  {
+   "id": "wood_lining_12mm",
+   "category": "Drewno",
+   "name_pl": "Boazeria drewniana 12 mm",
+   "name_en": "Wooden lining 12 mm on frame",
+   "description_pl": "Boazeria 12 mm na stelażu.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.27,
+     0.23,
+     0.22,
+     0.15,
+     0.1,
+     0.07,
+     0.06
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'wooden_lining'",
+    "source_description_en": "Wooden lining, 12 mm fixed on frame"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.002
+   }
+  },
+  {
+   "id": "wood_stage_floor",
+   "category": "Drewno",
+   "name_pl": "Podłoga sceniczna drewniana",
+   "name_en": "Wooden stage floor",
+   "description_pl": "Dwie warstwy desek 27 mm nad pustką powietrzną.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.1,
+     0.07,
+     0.06,
+     0.06,
+     0.06,
+     0.06
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'stage_floor'",
+    "source_description_en": "Wood, stage floor, 2 layers, 27 mm over airspace"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.001
+   }
+  },
+  {
+   "id": "wood_door",
+   "category": "Drewno",
+   "name_pl": "Drzwi drewniane pełne",
+   "name_en": "Solid wooden door",
+   "description_pl": "Pełne drzwi drewniane.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.14,
+     0.1,
+     0.06,
+     0.08,
+     0.1,
+     0.1,
+     0.1
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'wooden_door'",
+    "source_description_en": "Solid wooden door"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.001
+   }
+  },
+  {
+   "id": "glass_window",
+   "category": "Szkło",
+   "name_pl": "Szyba okienna",
+   "name_en": "Glass window (0.68 kg/m²)",
+   "description_pl": "Pojedyncza szyba okienna; drga przy niskich częstotliwościach.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.1,
+     0.05,
+     0.04,
+     0.03,
+     0.03,
+     0.03,
+     0.03
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'glass_window'",
+    "source_description_en": "Glass window, 0.68 kg/m2"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.0002
+   }
+  },
+  {
+   "id": "glass_double",
+   "category": "Szkło",
+   "name_pl": "Szyba zespolona (szczelina > 30 mm)",
+   "name_en": "Double glazing, > 30 mm gap",
+   "description_pl": "Podwójne szklenie 2–3 mm ze szczeliną ponad 30 mm.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.15,
+     0.05,
+     0.03,
+     0.03,
+     0.02,
+     0.02,
+     0.02
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'double_glazing_30mm'",
+    "source_description_en": "Double glazing, 2–3 mm glass, > 30 mm gap"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.0002
+   }
+  },
+  {
+   "id": "plaster_lime",
+   "category": "Tynk",
+   "name_pl": "Tynk wapienny, szorstki",
+   "name_en": "Rough lime wash",
+   "description_pl": "Szorstki tynk wapienny na masywnej ścianie.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.02,
+     0.03,
+     0.04,
+     0.05,
+     0.04,
+     0.03,
+     0.02
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'rough_lime_wash'",
+    "source_description_en": "Rough lime wash"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.001
+   }
+  },
+  {
+   "id": "plaster_acoustic",
+   "category": "Tynk",
+   "name_pl": "Tynk akustyczny 25 mm",
+   "name_en": "Acoustical plaster 25 mm",
+   "description_pl": "Porowaty tynk akustyczny o grubości około 25 mm.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.17,
+     0.36,
+     0.66,
+     0.65,
+     0.62,
+     0.68
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'acoustical_plaster_25mm'",
+    "source_description_en": "Acoustical plaster, approx. 25 mm thick, 3.5 kg/m2/cm"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.001
+   }
+  },
+  {
+   "id": "gypsum_board",
+   "category": "Gips",
+   "name_pl": "Płyta gipsowo-kartonowa 2×13 mm na stelażu",
+   "name_en": "2×13 mm plasterboard on steel frame",
+   "description_pl": "Dwie płyty g-k na stelażu, wełna 50 mm w przestrzeni; pochłania basy.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.15,
+     0.1,
+     0.06,
+     0.04,
+     0.04,
+     0.05,
+     0.05
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'plasterboard'",
+    "source_description_en": "2 * 13 mm plasterboard on steel frame, 50 mm mineral wool in cavity, surface painted"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.0005
+   }
+  },
+  {
+   "id": "gypsum_ceiling",
+   "category": "Gips",
+   "name_pl": "Sufit z płyt gipsowych na łatach",
+   "name_en": "Plasterboard ceiling on battens",
+   "description_pl": "Sufit z płyt g-k z dużą przestrzenią powietrzną nad nim.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.2,
+     0.15,
+     0.1,
+     0.08,
+     0.04,
+     0.02
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'ceiling_plasterboard'",
+    "source_description_en": "Plasterboard ceiling on battens with large air-space above"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.0005
+   }
+  },
+  {
+   "id": "gypsum_perforated",
+   "category": "Gips",
+   "name_pl": "Perforowana płyta gipsowa 27 mm (sufit podwieszany)",
+   "name_en": "Perforated 27 mm gypsum board, 300 mm from ceiling",
+   "description_pl": "Płyta z perforacją 16 %, otwory 4,5 mm, 300 mm pod stropem.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.45,
+     0.55,
+     0.6,
+     0.9,
+     0.86,
+     0.75
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'ceiling_perforated_gypsum_board'",
+    "source_description_en": "Perforated 27 mm gypsum board (16%), d = 4,5 mm, 300 mm from ceiling"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.002
+   }
+  },
+  {
+   "id": "metal_smooth",
+   "category": "Metal",
+   "name_pl": "Metal gładki, masywny (szacunek)",
+   "name_en": "Smooth massive metal (estimate)",
+   "description_pl": "Gruba, gładka blacha lub konstrukcja stalowa. Źródło nie podaje pomiaru metalu; przyjęto wartości gładkiej, nieporowatej, twardej powierzchni (płytki ceramiczne). To szacunek.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.01,
+     0.01,
+     0.01,
+     0.02,
+     0.02,
+     0.02,
+     0.02
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'ceramic_tiles'; przyjęte jako szacunek dla gładkiego metalu",
+    "source_description_en": "Ceramic tiles with a smooth surface",
+    "estimate": true
+   },
+   "scattering": {
+    "rms_roughness_m": 0.0002
+   }
+  },
+  {
+   "id": "metal_panel_ceiling",
+   "category": "Metal",
+   "name_pl": "Sufit z paneli metalowych z wypełnieniem",
+   "name_en": "Metal panel ceiling with absorber backing",
+   "description_pl": "Panele metalowe 85 mm ze szczelinami 15 mm, za nimi płyty akustyczne 20 mm, pustka 35 cm.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.59,
+     0.8,
+     0.82,
+     0.65,
+     0.27,
+     0.23
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'ceiling_metal_panel'",
+    "source_description_en": "Metal panel ceiling, backed by 20 mm Sillan acoustic tiles, panel width 85 mm, panel spacing 15 mm, cavity 35 cm"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.005
+   }
+  },
+  {
+   "id": "carpet_thin",
+   "category": "Dywan",
+   "name_pl": "Wykładzina cienka przyklejona do betonu",
+   "name_en": "Thin carpet cemented to concrete",
+   "description_pl": "Cienka wykładzina klejona do betonu.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.02,
+     0.04,
+     0.08,
+     0.2,
+     0.35,
+     0.4
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'carpet_thin'",
+    "source_description_en": "Thin carpet, cemented to concrete"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.002
+   }
+  },
+  {
+   "id": "carpet_tufted",
+   "category": "Dywan",
+   "name_pl": "Dywan tuftowany 9 mm na filcu",
+   "name_en": "9 mm tufted pile carpet on felt underlay",
+   "description_pl": "Gruby dywan na podkładzie filcowym.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.08,
+     0.08,
+     0.3,
+     0.6,
+     0.75,
+     0.8,
+     0.8
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'carpet_tufted_9m'",
+    "source_description_en": "9 mm tufted pile carpet on felt underlay"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.003
+   }
+  },
+  {
+   "id": "carpet_cotton",
+   "category": "Dywan",
+   "name_pl": "Dywan bawełniany",
+   "name_en": "Cotton carpet",
+   "description_pl": "Dywan bawełniany.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.07,
+     0.31,
+     0.49,
+     0.81,
+     0.66,
+     0.54,
+     0.48
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'carpet_cotton'",
+    "source_description_en": "Cotton carpet"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.003
+   }
+  },
+  {
+   "id": "curtain_velvet",
+   "category": "Zasłony",
+   "name_pl": "Zasłona aksamitna, napięta",
+   "name_en": "Tight velvet curtains",
+   "description_pl": "Ciężki aksamit napięty bez fałd.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.05,
+     0.12,
+     0.35,
+     0.45,
+     0.38,
+     0.36,
+     0.36
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'curtains_velvet'",
+    "source_description_en": "Tight velvet curtains"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.003
+   }
+  },
+  {
+   "id": "curtain_cotton",
+   "category": "Zasłony",
+   "name_pl": "Zasłona bawełniana, 130 mm od ściany",
+   "name_en": "Cotton curtains 0.5 kg/m², 130 mm from wall",
+   "description_pl": "Bawełna 0,5 kg/m², marszczona do 3/4 powierzchni, 130 mm od ściany.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.3,
+     0.45,
+     0.65,
+     0.56,
+     0.59,
+     0.71,
+     0.71
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'curtains_cotton_0.5'",
+    "source_description_en": "Cotton curtains (0.5 kg/m2) draped to 3/4 area approx. 130 mm from wall"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.02
+   }
+  },
+  {
+   "id": "curtain_folded",
+   "category": "Zasłony",
+   "name_pl": "Zasłona marszczona, 15 cm od ściany",
+   "name_en": "Curtain fabric, folded, 15 cm from wall",
+   "description_pl": "Gęsto marszczona tkanina zasłonowa 15 cm od ściany; bardzo silne pochłanianie.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.12,
+     0.6,
+     0.98,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'curtains_fabric_folded'",
+    "source_description_en": "Curtain fabric, folded, 15 cm from wall"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.03
+   }
+  },
+  {
+   "id": "fabric_cotton",
+   "category": "Tkanina",
+   "name_pl": "Tkanina bawełniana pofałdowana",
+   "name_en": "Cotton cloth 0.33 kg/m², folded",
+   "description_pl": "Tkanina 0,33 kg/m² pofałdowana do 7/8 powierzchni.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.03,
+     0.12,
+     0.15,
+     0.27,
+     0.37,
+     0.42
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'curtains_cotton_0.33'",
+    "source_description_en": "Cotton cloth (0.33 kg/m2) folded to 7/8 area"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.01
+   }
+  },
+  {
+   "id": "fabric_felt",
+   "category": "Tkanina",
+   "name_pl": "Filc igłowany 5 mm na betonie",
+   "name_en": "Needle felt 5 mm on concrete",
+   "description_pl": "Filc 5 mm przyklejony do betonu.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.02,
+     0.02,
+     0.05,
+     0.15,
+     0.3,
+     0.4,
+     0.4
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'felt_5mm'",
+    "source_description_en": "Needle felt 5 mm stuck to concrete"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.001
+   }
+  },
+  {
+   "id": "acoustic_panel",
+   "category": "Materiały akustyczne",
+   "name_pl": "Panel akustyczny z wełną skalną, obity tkaniną",
+   "name_en": "Fabric-covered rockwool panel (8 pcf)",
+   "description_pl": "Panel z wełny skalnej (ok. 130 kg/m³) obity tkaniną.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.21,
+     0.66,
+     1.0,
+     1.0,
+     0.97,
+     0.98,
+     0.98
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'panel_fabric_covered_8pcf'",
+    "source_description_en": "Fabric-covered panel, 8 pcf rockwool core"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.001
+   }
+  },
+  {
+   "id": "acoustic_mineral_wool",
+   "category": "Materiały akustyczne",
+   "name_pl": "Wełna mineralna 50 mm, 40 kg/m³",
+   "name_en": "Rockwool 50 mm, 40 kg/m³",
+   "description_pl": "Płyta z wełny mineralnej 50 mm.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.23,
+     0.59,
+     0.86,
+     0.86,
+     0.86,
+     0.86,
+     0.86
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'rockwool_50mm_40kgm3'",
+    "source_description_en": "Rockwool thickness = 50 mm, 40 kg/m3"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.002
+   }
+  },
+  {
+   "id": "acoustic_ceiling_tile",
+   "category": "Materiały akustyczne",
+   "name_pl": "Akustyczna płyta sufitowa",
+   "name_en": "Fissured ceiling tile",
+   "description_pl": "Mineralna płyta sufitowa z rowkami.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.49,
+     0.53,
+     0.53,
+     0.75,
+     0.92,
+     0.99
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'ceiling_fissured_tile'",
+    "source_description_en": "Fissured ceiling tile"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.002
+   }
+  },
+  {
+   "id": "acoustic_diffuser_qrd",
+   "category": "Materiały akustyczne",
+   "name_pl": "Dyfuzor QRD (drewno)",
+   "name_en": "QRD diffuser (wood)",
+   "description_pl": "Dyfuzor kwadratowo-resztowy z drewna. Rozpraszanie z pomiaru; pochłanianie przyjęto jak dla desek 16 mm (szacunek).",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.18,
+     0.12,
+     0.1,
+     0.09,
+     0.08,
+     0.07,
+     0.07
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'wood_16mm'; przyjęte jako szacunek dla dyfuzora drewnianego",
+    "source_description_en": "16 mm wood on 40 mm studs",
+    "estimate": true
+   },
+   "scattering": {
+    "from_hz": 125,
+    "values": [
+     0.06,
+     0.15,
+     0.45,
+     0.95,
+     0.88,
+     0.91
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix B, tabela współczynników rozpraszania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'rpg_qrd'",
+    "source_description_en": "Diffuser RPG QRD"
+   }
+  },
+  {
+   "id": "foam_melamine_wedge",
+   "category": "Pianka absorpcyjna",
+   "name_pl": "Pianka melaminowa klinowa",
+   "name_en": "Wedge-shaped melamine foam",
+   "description_pl": "Klinowe płyty z pianki melaminowej.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.12,
+     0.33,
+     0.83,
+     0.97,
+     0.98,
+     0.95
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'ceiling_melamine_foam'",
+    "source_description_en": "Wedge-shaped, melamine foam, ceiling tile"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.02
+   }
+  },
+  {
+   "id": "foam_hanging_panels",
+   "category": "Pianka absorpcyjna",
+   "name_pl": "Wiszące panele z pianki",
+   "name_en": "Hanging foam absorber panels (400 mm deep, 400 mm apart)",
+   "description_pl": "Pionowe panele z pianki 400 mm, rozstaw 400 mm.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.25,
+     0.45,
+     0.8,
+     0.9,
+     0.85,
+     0.8
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'hanging_absorber_panels_1'",
+    "source_description_en": "Hanging absorber panels (foam), 400 mm depth, 400 mm distance"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.05
+   }
+  },
+  {
+   "id": "foam_pu_50mm",
+   "category": "Pianka absorpcyjna",
+   "name_pl": "Pianka poliuretanowa 50 mm (model fizyczny)",
+   "name_en": "Polyurethane foam 50 mm (physical model)",
+   "description_pl": "Liczona z modelu fizycznego Miki (1990): warstwa porowata 50 mm na sztywnej ścianie. Opór przepływu 10 kPa·s/m² to typowa wartość dla miękkiej pianki (szacunek). Zależy od gazu w pomieszczeniu.",
+   "absorption": {
+    "model": "layers",
+    "layers": [
+     {
+      "type": "porous",
+      "thickness_m": 0.05,
+      "flow_resistivity_pa_s_m2": 10000
+     }
+    ],
+    "source": "Model Miki Y., J. Acoust. Soc. Jpn. (E) 11(1), 1990; impedancja warstwowa (Cox & D'Antonio, Acoustic Absorbers and Diffusers, 3rd ed., rozdz. 2 i 5); opór przepływu: szacunek"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.002
+   }
+  },
+  {
+   "id": "foam_pu_50mm_gap",
+   "category": "Pianka absorpcyjna",
+   "name_pl": "Pianka 50 mm + szczelina 100 mm (model fizyczny)",
+   "name_en": "PU foam 50 mm with 100 mm air gap (physical model)",
+   "description_pl": "Ta sama pianka zawieszona 100 mm przed ścianą. Szczelina powietrzna przesuwa pochłanianie w stronę basów. Model Miki, opór przepływu: szacunek.",
+   "absorption": {
+    "model": "layers",
+    "layers": [
+     {
+      "type": "porous",
+      "thickness_m": 0.05,
+      "flow_resistivity_pa_s_m2": 10000
+     },
+     {
+      "type": "gas",
+      "thickness_m": 0.1
+     }
+    ],
+    "source": "Model Miki Y., J. Acoust. Soc. Jpn. (E) 11(1), 1990; impedancja warstwowa (Cox & D'Antonio, Acoustic Absorbers and Diffusers, 3rd ed., rozdz. 2 i 5); opór przepływu: szacunek"
+   },
+   "scattering": {
+    "rms_roughness_m": 0.002
+   }
+  },
+  {
+   "id": "seats_upholstered_empty",
+   "category": "Publiczność",
+   "name_pl": "Puste fotele tapicerowane",
+   "name_en": "Empty chairs upholstered with cloth",
+   "description_pl": "Puste krzesła z tapicerką materiałową (2 miejsca na m²).",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.44,
+     0.6,
+     0.77,
+     0.89,
+     0.82,
+     0.7,
+     0.7
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'chairs_upholstered_cloth'",
+    "source_description_en": "Empty chairs, upholstered with cloth cover"
+   },
+   "scattering": {
+    "from_hz": 125,
+    "values": [
+     0.3,
+     0.5,
+     0.6,
+     0.6,
+     0.7,
+     0.7,
+     0.7
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix B, tabela współczynników rozpraszania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'theatre_audience'",
+    "source_description_en": "Theatre Audience"
+   }
+  },
+  {
+   "id": "audience_upholstered",
+   "category": "Publiczność",
+   "name_pl": "Publiczność w fotelach tapicerowanych",
+   "name_en": "Audience in moderately upholstered chairs",
+   "description_pl": "Ludzie na umiarkowanie tapicerowanych fotelach 0,85 × 0,63 m.",
+   "absorption": {
+    "from_hz": 125,
+    "values": [
+     0.72,
+     0.82,
+     0.91,
+     0.93,
+     0.94,
+     0.87
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix A, tabela współczynników pochłaniania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'audience_upholstered_chairs_1'",
+    "source_description_en": "Audience in moderately upholstered chairs 0,85 m × 0,63 m"
+   },
+   "scattering": {
+    "from_hz": 125,
+    "values": [
+     0.3,
+     0.5,
+     0.6,
+     0.6,
+     0.7,
+     0.7,
+     0.7
+    ],
+    "source": "Vorländer M., Auralization (Springer 2008), Appendix B, tabela współczynników rozpraszania; transkrypcja: pyroomacoustics data/materials.json (licencja MIT), pozycja 'theatre_audience'",
+    "source_description_en": "Theatre Audience"
+   }
+  }
+ ]
+}

@@ -2,6 +2,7 @@
 // reverb, vacuum gives exact silence on the wet path, parameter changes crossfade without clicks.
 #include "../Source/PluginProcessor.h"
 #include "../Source/SceneParameters.h"
+#include "space/materials/MaterialLibrary.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <cmath>
 #include <functional>
@@ -86,6 +87,38 @@ int main() {
     std::printf("     wet energy 0-100 ms: %.3e, 300-400 ms: %.3e\n", early, late);
     check(early > 1e-6, "wet output present after an impulse");
     check(late < early, "wet output decays");
+
+    // Materials: a hard room must ring much longer than the same room with absorbent surfaces.
+    {
+        auto lateEnergyWith = [&](const char* material) {
+            const int idx = space::materials::MaterialLibrary::builtin().indexOf(material);
+            const int f0 = fulls();
+            setParam(*p, pid::walls, static_cast<float>(idx));
+            setParam(*p, pid::floorMat, static_cast<float>(idx));
+            setParam(*p, pid::ceiling, static_cast<float>(idx));
+            waitForCount(fulls, f0 + 1, 60000);
+            juce::Thread::sleep(100);
+            energyAfterImpulse(*p, 0, 0.5);
+            return energyAfterImpulse(*p, 0.3, 0.4);
+        };
+        const double hard = lateEnergyWith("concrete_smooth");
+        const double soft = lateEnergyWith("acoustic_mineral_wool");
+        std::printf("     late wet energy 300-400 ms: concrete %.3e, mineral wool %.3e\n", hard, soft);
+        check(hard > 100.0 * soft, "materials change the sound (concrete rings far longer than mineral wool)");
+        // Custom porous absorber on every surface, driven by its sliders.
+        const int f0 = fulls();
+        setParam(*p, pid::walls, static_cast<float>(customMaterialIndex()));
+        setParam(*p, pid::floorMat, static_cast<float>(customMaterialIndex()));
+        setParam(*p, pid::ceiling, static_cast<float>(customMaterialIndex()));
+        check(waitForCount(fulls, f0 + 1, 60000), "custom absorber simulated");
+        const double thin = (juce::Thread::sleep(100), energyAfterImpulse(*p, 0, 0.5), energyAfterImpulse(*p, 0.1, 0.2));
+        const int f1 = fulls();
+        setParam(*p, pid::customThickness, 200.0f);
+        check(waitForCount(fulls, f1 + 1, 60000), "custom absorber re-simulated after a thickness change");
+        const double thick = (juce::Thread::sleep(100), energyAfterImpulse(*p, 0, 0.5), energyAfterImpulse(*p, 0.1, 0.2));
+        std::printf("     wet energy 100-200 ms: custom 50 mm %.3e, 200 mm %.3e\n", thin, thick);
+        check(thick < thin, "thicker custom absorber absorbs more");
+    }
 
     setParam(*p, pid::medium, 1.0f); // vacuum
     check(waitForStatus(*p, "VACUUM", 20000), "vacuum status shown");

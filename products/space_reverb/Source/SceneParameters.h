@@ -9,9 +9,16 @@ namespace pid {
 inline constexpr const char* length = "room_length";
 inline constexpr const char* width = "room_width";
 inline constexpr const char* height = "room_height";
-inline constexpr const char* walls = "walls_material";
+inline constexpr const char* walls = "walls_material";        ///< all four walls
+inline constexpr const char* wallFront = "wall_front_material"; ///< x = 0 (behind the source); "same as walls" by default
+inline constexpr const char* wallBack = "wall_back_material";   ///< x = length (behind the listener)
+inline constexpr const char* wallLeft = "wall_left_material";   ///< y = width (left microphone side)
+inline constexpr const char* wallRight = "wall_right_material"; ///< y = 0 (right microphone side)
 inline constexpr const char* floorMat = "floor_material";
 inline constexpr const char* ceiling = "ceiling_material";
+inline constexpr const char* customThickness = "custom_absorber_thickness"; ///< mm, porous layer of the custom absorber
+inline constexpr const char* customFlow = "custom_absorber_flow_resistivity"; ///< kPa s/m^2
+inline constexpr const char* customGap = "custom_absorber_air_gap";       ///< mm, cavity behind the layer
 inline constexpr const char* medium = "medium";
 inline constexpr const char* admixture = "admixture";
 inline constexpr const char* admixtureFraction = "admixture_fraction";
@@ -35,6 +42,9 @@ const juce::StringArray& sceneParameterIds();
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
+/** Material of each room surface from the current parameter values (ShoeboxRoom surface order). */
+std::array<std::optional<space::materials::MaterialDefinition>, 6> buildMaterials(const juce::AudioProcessorValueTreeState& state);
+
 /** Build the scene from the current parameter values (thread-safe: reads atomics only). */
 space::SceneDesc buildScene(const juce::AudioProcessorValueTreeState& state, double sampleRate, bool draft);
 
@@ -49,7 +59,14 @@ juce::String mediumNotePl(const std::string& key);
 /** One-line Polish summary of the computed medium (gas, c, rho, absorption at 1 kHz and 8 kHz). */
 juce::String mediumSummaryPl(const space::MediumProperties& m);
 
-/** Names of the illustrative built-in materials (stage 3 replaces them with a documented library). */
+/**
+ * Polish display names of the selectable materials: the built-in library (engine/materials,
+ * data/materials/builtin.json) followed by the custom porous absorber, whose layer is set with
+ * the custom_absorber_* parameters.
+ */
 const juce::StringArray& materialNames();
+
+/** Index of the custom porous absorber in materialNames(). */
+int customMaterialIndex();
 
 } // namespace spacereverb
