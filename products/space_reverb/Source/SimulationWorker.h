@@ -22,6 +22,9 @@ public:
 
     /** Human-readable engine status for the editor (message thread). */
     juce::String getStatus() const;
+    /** Number of draft / full-quality IR sets delivered so far (for tests and diagnostics). */
+    int getDraftsDelivered() const { return drafts.load(); }
+    int getFullDelivered() const { return fulls.load(); }
 
 private:
     void simulateOnce(bool draft);
@@ -29,6 +32,7 @@ private:
 
     SpaceReverbProcessor& processor;
     std::atomic<bool> dirty{true};
+    std::atomic<int> drafts{0}, fulls{0};
     std::atomic<juce::int64> lastChangeMs{0};
     mutable juce::CriticalSection statusLock;
     juce::String status{"Starting..."};

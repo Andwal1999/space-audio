@@ -85,23 +85,18 @@ void addImpulse(std::vector<double>& buf, double pos, double gain) {
 } // namespace
 
 std::vector<double> renderArrivals(const std::vector<Arrival>& arrivals, double fs, std::size_t length) {
-    std::vector<double> out(length, 0.0);
-    if (arrivals.empty()) return out;
-    // Accumulate one impulse train per band, filter each with its band mask, sum.
+    if (arrivals.empty()) return std::vector<double>(length, 0.0);
+    // One impulse train per band; the band masks are applied and summed in the frequency domain.
+    std::array<std::vector<double>, kNumBands> bands;
     for (std::size_t b = 0; b < kNumBands; ++b) {
-        std::vector<double> band(length, 0.0);
-        bool any = false;
+        bands[b].assign(length, 0.0);
         for (const auto& a : arrivals) {
             const double pos = a.timeS * fs;
             if (pos >= static_cast<double>(length)) continue;
-            addImpulse(band, pos, a.amplitude[b]);
-            any = true;
+            addImpulse(bands[b], pos, a.amplitude[b]);
         }
-        if (!any) continue;
-        const auto filtered = BandFilterBank::filterBand(band, b, fs);
-        for (std::size_t i = 0; i < length; ++i) out[i] += filtered[i];
     }
-    return out;
+    return BandFilterBank::combineBands(bands, fs);
 }
 
 } // namespace space

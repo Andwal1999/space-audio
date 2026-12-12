@@ -2,6 +2,7 @@
 #include "SimulationWorker.h"
 #include "space/render/Convolver.h"
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <array>
 #include <atomic>
 #include <memory>
 
@@ -43,6 +44,8 @@ public:
     void freeRetiredSets();
     double getCurrentSampleRate() const { return currentRate.load(); }
     juce::String getEngineStatus() const { return worker.getStatus(); }
+    int getDraftsDelivered() const { return worker.getDraftsDelivered(); }
+    int getFullDelivered() const { return worker.getFullDelivered(); }
 
     juce::AudioProcessorValueTreeState state;
 
@@ -54,7 +57,10 @@ private:
     std::atomic<double> currentRate{0.0};
 
     std::atomic<space::render::ConvolverSet*> pending{nullptr};
-    std::atomic<space::render::ConvolverSet*> retired{nullptr};
+    // Sets the audio thread has finished with, waiting to be deleted by the worker. Several slots so
+    // the audio thread never has to hold on to an old set while the worker is busy simulating.
+    static constexpr int kRetiredSlots = 8;
+    std::array<std::atomic<space::render::ConvolverSet*>, kRetiredSlots> retired{};
     space::render::ConvolverSet* current = nullptr;   // audio thread only
     space::render::ConvolverSet* previous = nullptr;  // audio thread only, fading out
     int fadePos = 0, fadeLen = 1;

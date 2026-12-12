@@ -4,6 +4,7 @@
 #include "../Source/SceneParameters.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <cmath>
+#include <functional>
 #include <cstdio>
 
 using namespace spacereverb;
@@ -19,6 +20,15 @@ static bool waitForStatus(SpaceReverbProcessor& p, const char* prefix, int timeo
     while (juce::Time::getMillisecondCounter() - t0 < static_cast<juce::uint32>(timeoutMs)) {
         if (p.getEngineStatus().startsWith(prefix)) return true;
         juce::Thread::sleep(20);
+    }
+    return false;
+}
+
+static bool waitForCount(const std::function<int()>& count, int target, int timeoutMs) {
+    const auto t0 = juce::Time::getMillisecondCounter();
+    while (juce::Time::getMillisecondCounter() - t0 < static_cast<juce::uint32>(timeoutMs)) {
+        if (count() >= target) return true;
+        juce::Thread::sleep(1);
     }
     return false;
 }
@@ -60,7 +70,14 @@ int main() {
     setParam(*p, pid::dry, -60.0f);
     setParam(*p, pid::wet, 0.0f);
 
-    check(waitForStatus(*p, "Full quality", 60000), "full-quality simulation finished");
+    const auto tStart = juce::Time::getMillisecondCounterHiRes();
+    auto drafts = [&] { return p->getDraftsDelivered(); };
+    auto fulls = [&] { return p->getFullDelivered(); };
+    check(waitForCount(drafts, 1, 20000), "draft simulation arrived");
+    const double draftMs = juce::Time::getMillisecondCounterHiRes() - tStart;
+    check(waitForCount(fulls, 1, 60000), "full-quality simulation finished");
+    const double fullMs = juce::Time::getMillisecondCounterHiRes() - tStart;
+    std::printf("     TIMING after start: draft audible after %.0f ms, full quality after %.0f ms\n", draftMs, fullMs);
     std::printf("     status: %s\n", p->getEngineStatus().toRawUTF8());
     juce::Thread::sleep(100);
     energyAfterImpulse(*p, 0, 0.5); // let any crossfade finish
@@ -79,8 +96,16 @@ int main() {
     check(vac == 0.0, "vacuum: wet path is exactly silent");
 
     setParam(*p, pid::medium, 0.0f);
+    waitForStatus(*p, "Full quality", 60000);
+    juce::Thread::sleep(200);
+    const int d0 = drafts(), f0 = fulls();
+    const auto tChange = juce::Time::getMillisecondCounterHiRes();
     setParam(*p, pid::length, 20.0f);
-    check(waitForStatus(*p, "Full quality", 60000), "re-simulation after room change");
+    check(waitForCount(drafts, d0 + 1, 20000), "draft after room change");
+    const double changeDraftMs = juce::Time::getMillisecondCounterHiRes() - tChange;
+    check(waitForCount(fulls, f0 + 1, 60000), "re-simulation after room change");
+    std::printf("     TIMING after a room change: draft after %.0f ms, full quality after %.0f ms\n",
+                changeDraftMs, juce::Time::getMillisecondCounterHiRes() - tChange);
     float jump = 0.0f;
     energyAfterImpulse(*p, 0.0, 1.0, &jump);
     std::printf("     largest sample-to-sample step: %.4f\n", jump);

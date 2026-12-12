@@ -28,9 +28,9 @@ void SimulationWorker::setStatus(const juce::String& s) {
 void SimulationWorker::run() {
     while (!threadShouldExit()) {
         processor.freeRetiredSets();
-        wait(50);
+        wait(20);
         if (!dirty || processor.getCurrentSampleRate() <= 0.0) continue;
-        if (juce::Time::currentTimeMillis() - lastChangeMs.load() < 200) continue;
+        if (juce::Time::currentTimeMillis() - lastChangeMs.load() < 40) continue;
         dirty = false;
 
         const bool full = juce::roundToInt(processor.state.getRawParameterValue(pid::quality)->load()) == 1;
@@ -54,17 +54,21 @@ void SimulationWorker::simulateOnce(bool draft) {
             }
         }
         processor.submitConvolvers(std::move(set));
+        ++(draft ? drafts : fulls);
 
         juce::String s;
         if (result.silent) {
             s = "VACUUM: sound does not propagate as an acoustic wave. The simulated path is silent (Dry is outside the simulation).";
+        } else if (draft) {
+            s << "Draft quality (computing full quality...) | IR " << juce::String(result.lengthS, 2)
+              << " s, draft computed in " << juce::String(juce::roundToInt(result.elapsedS * 1000.0)) << " ms";
         } else {
             const auto d = space::analyseDecay(result.receivers[0].ir, fs);
-            s << (draft ? "Draft quality" : "Full quality")
+            s << "Full quality"
               << " | V = " << juce::String(scene.room.volume(), 1) << " m3"
               << " | c = " << juce::String(result.medium.speedOfSound.value, 1) << " m/s"
               << " | T30 @1 kHz (computed from model) = " << juce::String(d[4].t30S, 2) << " s"
-              << " | IR " << juce::String(result.lengthS, 2) << " s, computed in " << juce::String(result.elapsedS, 2) << " s";
+              << " | IR " << juce::String(result.lengthS, 2) << " s, computed in " << juce::String(juce::roundToInt(result.elapsedS * 1000.0)) << " ms";
             if (!result.warnings.empty() && result.medium.speedOfSound.confidence != space::Confidence::Analytic)
                 s << " | values extrapolated (outside model range)";
         }

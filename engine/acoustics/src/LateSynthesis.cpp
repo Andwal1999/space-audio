@@ -51,12 +51,13 @@ std::vector<double> synthesizeLate(const EnergyHistogram& hist, double fs, std::
         return o;
     };
     std::vector<double> target(numBins);
+    const auto bandSignals = BandFilterBank::split(seq, fs); // one forward FFT, nine inverse
     for (std::size_t b = 0; b < kNumBands; ++b) {
         bool any = false;
         for (const auto& e : hist.bins) if (e[b] > 0.0) { any = true; break; }
         if (!any) continue;
         const double share = BandFilterBank::whiteNoiseEnergyFraction(b, fs);
-        const auto filtered = BandFilterBank::filterBand(seq, b, fs);
+        const auto& filtered = bandSignals[b];
         std::vector<double> bandEnergy(numBins, 0.0);
         for (std::size_t n = 0; n < length; ++n) {
             const auto bin = static_cast<std::size_t>(static_cast<double>(n) / fs / binW);

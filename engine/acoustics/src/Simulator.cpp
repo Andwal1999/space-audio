@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <future>
 #include <stdexcept>
 
 namespace space {
@@ -62,9 +63,11 @@ SimulationResult simulate(const SceneDesc& scene) {
 
     const auto histograms = traceRays(scene, res.medium, length, radius, sim.imageSourceOrder, &res.rayStats);
 
-    for (std::size_t i = 0; i < scene.receivers.size(); ++i) {
+    // Receivers are independent: render them in parallel.
+    res.receivers.resize(scene.receivers.size());
+    auto renderReceiver = [&](std::size_t i) {
         const auto& r = scene.receivers[i];
-        ReceiverResult rr;
+        ReceiverResult& rr = res.receivers[i];
         rr.name = r.name;
         rr.arrivals = computeImageSources(scene.room, res.medium, scene.source.position, r.position, sim.imageSourceOrder);
         rr.early = renderArrivals(rr.arrivals, fs, n);
@@ -74,8 +77,11 @@ SimulationResult simulate(const SceneDesc& scene) {
                                  sim.seed * 7919u + i);
         rr.ir.resize(n);
         for (std::size_t k = 0; k < n; ++k) rr.ir[k] = rr.early[k] + rr.late[k];
-        res.receivers.push_back(std::move(rr));
-    }
+    };
+    std::vector<std::future<void>> jobs;
+    for (std::size_t i = 1; i < scene.receivers.size(); ++i) jobs.push_back(std::async(std::launch::async, renderReceiver, i));
+    renderReceiver(0);
+    for (auto& j : jobs) j.get();
 
     res.elapsedS = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     return res;

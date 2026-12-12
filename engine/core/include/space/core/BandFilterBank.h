@@ -29,6 +29,13 @@ public:
     /** Fraction of white-noise energy passed by band b at the given sample rate. */
     static double whiteNoiseEnergyFraction(std::size_t b, double sampleRate, double transitionOctaves = kSynthesisTransition);
 
+    /**
+     * Sum of band-weighted signals: y = sum_b filterBand(x_b, b). Uses one forward FFT per band and a
+     * single inverse FFT (the masks are applied and summed in the frequency domain).
+     */
+    static std::vector<double> combineBands(const std::array<std::vector<double>, kNumBands>& perBand, double sampleRate,
+                                            double transitionOctaves = kSynthesisTransition);
+
     /** Crossover width used to build IRs: smooth spectral interpolation between bands, short ringing. */
     static constexpr double kSynthesisTransition = 0.5;
     /** Crossover width used for analysis (closer to IEC 61260 octave filters). */

@@ -26,10 +26,10 @@ void FFTPlan::transform(std::complex<float>* a, bool inverse) const {
         const std::size_t half = len / 2, step = n / len;
         for (std::size_t i = 0; i < n; i += len)
             for (std::size_t k = 0; k < half; ++k) {
-                std::complex<float> w = twiddle[k * step];
-                if (inverse) w = std::conj(w);
+                const float wr = twiddle[k * step].real(), wi = inverse ? -twiddle[k * step].imag() : twiddle[k * step].imag();
+                const float xr = a[i + k + half].real(), xi = a[i + k + half].imag();
+                const std::complex<float> v{xr * wr - xi * wi, xr * wi + xi * wr}; // no __mulsc3
                 const auto u = a[i + k];
-                const auto v = a[i + k + half] * w;
                 a[i + k] = u + v;
                 a[i + k + half] = u - v;
             }

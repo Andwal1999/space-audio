@@ -1,3 +1,6 @@
 add_library(space_core STATIC src/FFT.cpp src/Wav.cpp src/BandFilterBank.cpp)
 target_include_directories(space_core PUBLIC include)
 add_library(space::core ALIAS space_core)
+target_include_directories(space_core PRIVATE ${CMAKE_SOURCE_DIR}/third_party/pocketfft)
+find_package(Threads REQUIRED)
+target_link_libraries(space_core PUBLIC Threads::Threads)

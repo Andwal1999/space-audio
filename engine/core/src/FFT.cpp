@@ -1,5 +1,6 @@
 #include "space/core/FFT.h"
 #include "space/core/Constants.h"
+#include "pocketfft_hdronly.h"
 #include <cmath>
 #include <utility>
 
@@ -12,36 +13,13 @@ std::size_t nextPowerOfTwo(std::size_t n) {
 }
 
 void fft(std::vector<std::complex<double>>& a, bool inverse) {
+    // pocketfft (BSD-3-Clause, third_party/pocketfft): mixed-radix, cache-friendly, plan cache built in.
     const std::size_t n = a.size();
     if (n < 2) return;
-    for (std::size_t i = 1, j = 0; i < n; ++i) {
-        std::size_t bit = n >> 1;
-        for (; j & bit; bit >>= 1) j ^= bit;
-        j ^= bit;
-        if (i < j) std::swap(a[i], a[j]);
-    }
-    for (std::size_t len = 2; len <= n; len <<= 1) {
-        const double ang = 2.0 * constants::pi / static_cast<double>(len) * (inverse ? 1.0 : -1.0);
-        const std::size_t half = len / 2;
-        // Twiddles computed directly per stage to limit accumulated rounding error.
-        std::vector<std::complex<double>> tw(half);
-        for (std::size_t k = 0; k < half; ++k) {
-            const double a2 = ang * static_cast<double>(k);
-            tw[k] = {std::cos(a2), std::sin(a2)};
-        }
-        for (std::size_t i = 0; i < n; i += len) {
-            for (std::size_t k = 0; k < half; ++k) {
-                const auto u = a[i + k];
-                const auto v = a[i + k + half] * tw[k];
-                a[i + k] = u + v;
-                a[i + k + half] = u - v;
-            }
-        }
-    }
-    if (inverse) {
-        const double s = 1.0 / static_cast<double>(n);
-        for (auto& v : a) v *= s;
-    }
+    const pocketfft::shape_t shape{n};
+    const pocketfft::stride_t stride{static_cast<std::ptrdiff_t>(sizeof(std::complex<double>))};
+    const pocketfft::shape_t axes{0};
+    pocketfft::c2c(shape, stride, stride, axes, !inverse, a.data(), a.data(), inverse ? 1.0 / static_cast<double>(n) : 1.0);
 }
 
 std::vector<double> convolve(const std::vector<double>& x, const std::vector<double>& h) {
@@ -53,7 +31,8 @@ std::vector<double> convolve(const std::vector<double>& x, const std::vector<dou
     for (std::size_t i = 0; i < h.size(); ++i) B[i] = h[i];
     fft(A, false);
     fft(B, false);
-    for (std::size_t i = 0; i < n; ++i) A[i] *= B[i];
+    for (std::size_t i = 0; i < n; ++i)
+        A[i] = {A[i].real() * B[i].real() - A[i].imag() * B[i].imag(), A[i].real() * B[i].imag() + A[i].imag() * B[i].real()};
     fft(A, true);
     std::vector<double> y(outLen);
     for (std::size_t i = 0; i < outLen; ++i) y[i] = A[i].real();

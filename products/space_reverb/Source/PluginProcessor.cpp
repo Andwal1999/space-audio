@@ -11,14 +11,14 @@ SpaceReverbProcessor::SpaceReverbProcessor()
       state(*this, nullptr, "SPACE_REVERB", createParameterLayout()),
       worker(*this) {
     for (const auto& id : sceneParameterIds()) state.addParameterListener(id, this);
-    worker.startThread(juce::Thread::Priority::low);
+    worker.startThread(juce::Thread::Priority::normal); // low priority starved the simulation under DAW load
 }
 
 SpaceReverbProcessor::~SpaceReverbProcessor() {
     for (const auto& id : sceneParameterIds()) state.removeParameterListener(id, this);
     worker.stopThread(4000);
     delete pending.exchange(nullptr);
-    delete retired.exchange(nullptr);
+    freeRetiredSets();
     delete current;
     delete previous;
 }
@@ -35,7 +35,7 @@ void SpaceReverbProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     for (auto* v : {&mono, &wetL, &wetR, &prevL, &prevR}) v->assign(static_cast<std::size_t>(maxBlock), 0.0f);
     dryGain.reset(sampleRate, 0.05);
     wetGain.reset(sampleRate, 0.05);
-    fadeLen = juce::jmax(1, static_cast<int>(0.15 * sampleRate)); // 150 ms crossfade between IRs
+    fadeLen = juce::jmax(1, static_cast<int>(0.08 * sampleRate)); // 80 ms crossfade between IRs
     setLatencySamples(0);
     if (sampleRate != currentRate.load()) {
         // IRs depend on the sample rate: drop them (not on the audio thread) and simulate again.
@@ -52,10 +52,13 @@ void SpaceReverbProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 void SpaceReverbProcessor::parameterChanged(const juce::String&, float) { worker.markDirty(); }
 
 void SpaceReverbProcessor::submitConvolvers(std::unique_ptr<space::render::ConvolverSet> set) {
+    freeRetiredSets();
     delete pending.exchange(set.release()); // a set not yet taken by the audio thread is replaced
 }
 
-void SpaceReverbProcessor::freeRetiredSets() { delete retired.exchange(nullptr); }
+void SpaceReverbProcessor::freeRetiredSets() {
+    for (auto& slot : retired) delete slot.exchange(nullptr);
+}
 
 void SpaceReverbProcessor::renderWet(space::render::ConvolverSet* set, const float* in, float* l, float* r, int n) {
     if (set == nullptr || set->silent || set->channels.empty()) {
@@ -81,8 +84,13 @@ void SpaceReverbProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             fadePos = 0;
         }
     } else if (fadePos >= fadeLen) {
-        space::render::ConvolverSet* expected = nullptr;
-        if (retired.compare_exchange_strong(expected, previous)) previous = nullptr;
+        for (auto& slot : retired) {
+            space::render::ConvolverSet* expected = nullptr;
+            if (slot.compare_exchange_strong(expected, previous)) { previous = nullptr; break; }
+        }
+        // Take a waiting set in the same block, so a finished fade never delays the next IR.
+        if (previous == nullptr)
+            if (auto* next = pending.exchange(nullptr)) { previous = current; current = next; fadePos = 0; }
     }
 
     dryGain.setTargetValue(juce::Decibels::decibelsToGain(state.getRawParameterValue(pid::dry)->load(), -59.9f));

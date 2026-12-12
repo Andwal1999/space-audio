@@ -42,7 +42,10 @@ void Convolver::Partitioned::accumulate(int first, int count) {
     for (int k = first; k < last; ++k) {
         const auto& x = X[(xHead + k) % parts];
         const auto& h = H[k];
-        for (int i = 0; i <= block; ++i) acc[i] += x[i] * h[i];
+        for (int i = 0; i <= block; ++i) {
+            const float xr = x[i].real(), xi = x[i].imag(), hr = h[i].real(), hi = h[i].imag();
+            acc[i] += std::complex<float>{xr * hr - xi * hi, xr * hi + xi * hr}; // no __mulsc3
+        }
     }
 }
 
