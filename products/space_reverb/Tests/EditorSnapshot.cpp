@@ -3,6 +3,7 @@
 #include "../Source/PluginEditor.h"
 #include "../Source/PluginProcessor.h"
 #include "../Source/SceneParameters.h"
+#include "space/materials/MaterialLibrary.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <cstdio>
 
@@ -86,6 +87,23 @@ int main(int argc, char** argv) {
     pump(proc, 5000);
     ok = save(*ed, dir.getChildFile("editor_vacuum.png")) && ok;
     setParam(proc, pid::medium, 0.0f);
+
+    // Reverb longer than the 15 s IR limit (large concrete hall): the status line says the tail is cut.
+    {
+        const auto& lib = space::materials::MaterialLibrary::builtin();
+        const char* ids[] = {pid::length, pid::width, pid::height, pid::walls, pid::floorMat, pid::ceiling};
+        float saved[6];
+        for (int i = 0; i < 6; ++i) saved[i] = proc.state.getRawParameterValue(ids[i])->load();
+        const auto concrete = static_cast<float>(lib.indexOf("concrete_smooth"));
+        setParam(proc, pid::length, 50.0f); setParam(proc, pid::width, 40.0f); setParam(proc, pid::height, 25.0f);
+        setParam(proc, pid::walls, concrete); setParam(proc, pid::floorMat, concrete); setParam(proc, pid::ceiling, concrete);
+        pump(proc, 60000);
+        if (auto s = proc.getVisualSnapshot())
+            for (const auto& w : s->warnings) std::printf("engine note (concrete hall): %s\n", w.c_str());
+        ok = save(*ed, dir.getChildFile("editor_truncated.png")) && ok;
+        for (int i = 0; i < 6; ++i) setParam(proc, ids[i], saved[i]);
+        pump(proc, 30000);
+    }
 
     // Stage 6: room shapes (ROOM tab shows the shape controls of each shape).
     clickButton(*ed, juce::String::fromUTF8("POMIESZCZENIE"));

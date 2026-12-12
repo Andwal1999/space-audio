@@ -2,6 +2,8 @@
 #include "space/core/Random.h"
 #include "space/render/Convolver.h"
 #include "catch_amalgamated.hpp"
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 
 using namespace space;
@@ -36,4 +38,54 @@ TEST_CASE("Real-time convolver equals offline convolution, zero latency") {
             INFO("ir=" << len << " host block=" << host);
             REQUIRE(maxError(len, host, 128, 1024) < 1e-4);
         }
+}
+
+TEST_CASE("Primed convolver continues exactly like one that ran all along") {
+    // prime() with the input history must give the same output as a convolver that processed the
+    // whole signal: this is what makes an IR change click-free in the plugin.
+    Random rng(9);
+    const std::size_t irLen = 70000;
+    std::vector<float> ir(irLen);
+    for (std::size_t i = 0; i < irLen; ++i) ir[i] = static_cast<float>((2.0 * rng.uniform() - 1.0) * std::exp(-4.0 * i / irLen));
+    const std::size_t n = 200000, split = 123457;
+    std::vector<float> x(n);
+    for (auto& v : x) v = static_cast<float>(2.0 * rng.uniform() - 1.0);
+
+    render::Convolver full(ir, 128, 8192), primed(ir, 128, 8192);
+    std::vector<float> y1(n), y2(n - split);
+    full.process(x.data(), y1.data(), static_cast<int>(n));
+    const std::size_t hist = std::min(split, primed.primeLength());
+    primed.prime(&x[split - hist], hist);
+    for (std::size_t pos = split; pos < n; pos += 333) {
+        const int len = static_cast<int>(std::min<std::size_t>(333, n - pos));
+        primed.process(&x[pos], &y2[pos - split], len);
+    }
+    double err = 0.0, peak = 0.0;
+    for (std::size_t i = split; i < n; ++i) { err = std::max(err, static_cast<double>(std::abs(y1[i] - y2[i - split]))); peak = std::max(peak, static_cast<double>(std::abs(y1[i]))); }
+    INFO("relative error " << err / peak);
+    REQUIRE(err / peak < 1e-5);
+}
+
+TEST_CASE("Convolver work per callback is flat for small host buffers") {
+    // 10 s IR at 96 kHz, 32-sample callbacks: the most expensive callback may cost only a small multiple of
+    // the average (no large FFT in a single callback; the old design paid ~50x at every 4096 samples).
+    Random rng(3);
+    std::vector<float> ir(960000);
+    for (std::size_t i = 0; i < ir.size(); ++i) ir[i] = static_cast<float>((2.0 * rng.uniform() - 1.0) * std::exp(-6.9 * i / ir.size()));
+    render::Convolver conv(ir);
+    std::vector<float> x(32), y(32);
+    std::vector<double> t;
+    for (int b = 0; b < 30000; ++b) {
+        for (auto& v : x) v = static_cast<float>(2.0 * rng.uniform() - 1.0);
+        const auto t0 = std::chrono::steady_clock::now();
+        conv.process(x.data(), y.data(), 32);
+        t.push_back(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+    }
+    std::sort(t.begin(), t.end());
+    double mean = 0.0;
+    for (double v : t) mean += v;
+    mean /= static_cast<double>(t.size());
+    const double p999 = t[static_cast<std::size_t>(0.999 * static_cast<double>(t.size() - 1))];
+    INFO("mean " << mean * 1e6 << " us, p99.9 " << p999 * 1e6 << " us");
+    REQUIRE(p999 < 20.0 * mean);
 }

@@ -59,8 +59,12 @@ double axialDecayBoundT60(const ShoeboxRoom& room, const MediumProperties& mediu
 /**
  * Time (s) at which the backward-integrated (Schroeder) energy of the histogram has fallen by
  * levelDb (negative) in every band. -1 if some band does not get there within the histogram.
+ * The energy after the end of the histogram (extrapolated from its decay, energyBeyondEnd) is
+ * part of the total, so a histogram cut before the decay ends does not "reach" the level.
  */
 double decayTimeToLevel(const EnergyHistogram& h, double levelDb);
+/** Energy in band b after the end of the histogram, from the decay of its last 40 % (0 if it cannot be estimated). */
+double energyBeyondEnd(const EnergyHistogram& h, std::size_t band);
 
 /** Run the complete stage-2 simulation for a scene. Throws std::runtime_error on invalid scenes. */
 SimulationResult simulate(const SceneDesc& scene);

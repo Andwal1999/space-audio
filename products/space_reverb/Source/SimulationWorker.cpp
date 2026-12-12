@@ -58,10 +58,10 @@ void SimulationWorker::simulateOnce(bool draft) {
         if (!result.silent) {
             for (const auto& r : result.receivers) {
                 std::vector<float> ir(r.ir.begin(), r.ir.end());
-                set->channels.push_back(std::make_unique<space::render::Convolver>(ir, 128, 4096));
+                set->channels.push_back(std::make_unique<space::render::Convolver>(ir));
             }
         }
-        processor.submitConvolvers(std::move(set));
+        processor.primeAndSubmit(std::move(set), [this] { return threadShouldExit(); });
         ++(draft ? drafts : fulls);
         // Data for the editor (drawn on the message thread; the audio thread never sees it).
         processor.publishVisualSnapshot(makeVisualSnapshot(scene, result, draft, ++sequence));

@@ -4,6 +4,7 @@
 #include "space/render/Convolver.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <array>
+#include <functional>
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -42,6 +43,13 @@ public:
 
     /** Worker thread: hand a finished set to the audio thread (replaces a set not yet taken). */
     void submitConvolvers(std::unique_ptr<space::render::ConvolverSet> set);
+    /**
+     * Worker thread: feed a new set with the recent input (the history ring written by the audio
+     * thread), wait until the audio thread can take it, bring it up to date and hand it over.
+     * A new IR then continues the reverb of what was already played instead of starting from
+     * silence, so the crossfade has nothing to click on.
+     */
+    void primeAndSubmit(std::unique_ptr<space::render::ConvolverSet> set, const std::function<bool()>& shouldStop);
     /** Worker thread: delete sets the audio thread has finished with. */
     void freeRetiredSets();
     double getCurrentSampleRate() const { return currentRate.load(); }
@@ -74,7 +82,19 @@ private:
     std::array<std::atomic<space::render::ConvolverSet*>, kRetiredSlots> retired{};
     space::render::ConvolverSet* current = nullptr;   // audio thread only
     space::render::ConvolverSet* previous = nullptr;  // audio thread only, fading out
+    space::render::ConvolverSet* incoming = nullptr;  // audio thread only, catching up with the input before its crossfade
     int fadePos = 0, fadeLen = 1;
+
+    // Input history (mono convolver input) for priming new sets. Written only by the audio thread;
+    // read by the worker without blocking the audio thread (samples are addressed by absolute index).
+    std::vector<float> ring;
+    std::size_t ringMask = 0;
+    std::atomic<std::int64_t> written{0};      // absolute index of the next sample the audio thread writes
+    std::atomic<bool> readyForNext{true};      // audio thread: no crossfade, no catch-up, nothing pending
+    std::mutex ringLock;                       // worker <-> prepareToPlay only (never the audio thread)
+    std::vector<float> catchIn, catchOut;      // audio thread scratch for catching up
+    void readHistory(std::int64_t from, std::int64_t to, float* dst) const;
+    void feedFromHistory(space::render::ConvolverSet& set, std::int64_t to, float* scratchIn, float* scratchOut, std::size_t chunk) const;
 
     int maxBlock = 0;
     std::vector<float> mono, wetL, wetR, prevL, prevR;
