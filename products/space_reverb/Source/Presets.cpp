@@ -35,14 +35,20 @@ juce::String sanitizeFileName(const juce::String& name) {
 } // namespace
 
 PresetManager::PresetManager(juce::AudioProcessorValueTreeState& s) : state(s) {
-    const auto parsed = juce::JSON::parse(juce::String::fromUTF8(BinaryData::builtin_json, BinaryData::builtin_jsonSize));
-    if (auto* arr = parsed.getProperty("presets", {}).getArray())
-        for (const auto& v : *arr) {
-            Preset p;
-            if (!fromJson(v, p)) continue;
-            p.builtin = true;
-            builtinPresets.push_back(std::move(p));
-        }
+    // Two built-in libraries, in this order: the spaces (builtin.json) and the instrument library
+    // (instrumenty.json, presets designed for vocals, drums, guitars, bass, keys, strings and effects).
+    const std::pair<const char*, int> libraries[] = {{BinaryData::builtin_json, BinaryData::builtin_jsonSize},
+                                                     {BinaryData::instrumenty_json, BinaryData::instrumenty_jsonSize}};
+    for (const auto& [data, size] : libraries) {
+        const auto parsed = juce::JSON::parse(juce::String::fromUTF8(data, size));
+        if (auto* arr = parsed.getProperty("presets", {}).getArray())
+            for (const auto& v : *arr) {
+                Preset p;
+                if (!fromJson(v, p)) continue;
+                p.builtin = true;
+                builtinPresets.push_back(std::move(p));
+            }
+    }
     rescan();
 }
 
@@ -157,6 +163,9 @@ bool PresetManager::fromJson(const juce::var& v, Preset& out) {
     out.name = obj->getProperty("name").toString();
     out.category = obj->getProperty("category").toString();
     out.description = obj->getProperty("description").toString();
+    // Optional "purpose" (what the preset is for) is shown with the description.
+    const auto purpose = obj->getProperty("purpose").toString();
+    if (purpose.isNotEmpty()) out.description << (out.description.isNotEmpty() ? "\n" : "") << juce::String::fromUTF8("Przeznaczenie: ") << purpose;
     out.values = values->getProperties();
     return out.name.isNotEmpty() || out.values.size() > 0;
 }

@@ -17,6 +17,13 @@ Plik `data/presets/builtin.json` (wkompilowany we wtyczkę). 25 presetów:
 
 Czasy pogłosu każdego presetu (z modelu) wypisuje `SpaceReverbPresetRender --out DIR` w `DIR/summary.md`.
 
+## Biblioteka instrumentalna (etap 11)
+
+Plik `data/presets/instrumenty.json` (też wkompilowany; wczytywany po `builtin.json`, więc w menu stoi pod presetami
+przestrzeni). 55 presetów w 8 kategoriach: Wokal męski, Wokal żeński, Perkusja, Gitary, Bas, Klawisze i fortepian,
+Smyczki i orkiestra, Efekty specjalne. Każdy preset ma pole `purpose` (przeznaczenie i sugerowany poziom Wet), które
+wtyczka pokazuje pod opisem w podpowiedzi listy. Projekt, pomiary i ograniczenia: [presets-instrumenty.md](presets-instrumenty.md).
+
 ## Własne presety
 
 Przycisk **Zapisz...** zapisuje bieżącą przestrzeń do pliku `.spacepreset` (JSON) w folderze
@@ -29,6 +36,7 @@ w projekcie DAW; po zmianie dowolnego parametru przestrzeni lista pokazuje „(z
 ```json
 {
   "format": "space-reverb-preset", "version": 1, "name": "Moja sala",
+  "purpose": "(opcjonalne) przeznaczenie, pokazywane pod opisem",
   "values": { "room_length": 12.0, "walls_material": "stone_limestone", "wall_back_material": "same",
               "medium": "helium", "admixture": "none", "temperature": 20.0, "pressure": 101.3,
               "source_x": 0.25, "listener_x": 0.7, "mode": "physical", "creative_room_scale": 1.0 }
