@@ -122,6 +122,13 @@ void SpaceReverbEditor::updateStatus(const VisualSnapshotPtr& s) {
             if (t.isEmpty()) t = i18n::trName(juce::String::fromUTF8(w.c_str()));
             tip << trf("status.warning", {t}) << "\n";
         }
+        // A tail cut by the 15 s limit changes what is heard: say it in the status line itself.
+        const bool truncated = std::any_of(s->warnings.begin(), s->warnings.end(),
+                                           [](const std::string& w) { return w.find("15 s impulse-response limit") != std::string::npos; });
+        if (truncated) {
+            text << "   |   " << tr("status.truncated");
+            colour = ui::colours::warning;
+        }
         if (!s->warnings.empty()) text << "   |   " << trf("status.notes", {juce::String(static_cast<int>(s->warnings.size()))});
         if (s->creativeActive) {
             text = tr("status.creative") + "   |   " + text;

@@ -222,6 +222,10 @@ const Entry kTable[] = {
     {"Some rays left the room mesh through numerical gaps; the late energy may be slightly low.",
      "Some rays left the room mesh through numerical gaps; the late energy may be slightly low.",
      "Część promieni wydostała się przez numeryczne szczeliny siatki: energia pogłosu może być nieco zaniżona."},
+    {"The decay is longer than the 15 s impulse-response limit; the tail is cut at 15 s.",
+     "The decay is longer than the 15 s impulse-response limit; the tail is cut at 15 s.",
+     "Pogłos trwa dłużej niż limit odpowiedzi impulsowej 15 s: ogon jest obcięty na 15 s (nie wybrzmiewa do -60 dB)."},
+    {"status.truncated", "REVERB LONGER THAN 15 s: tail cut at 15 s", "POGŁOS DŁUŻSZY NIŻ 15 s: ogon obcięty na 15 s"},
     {"status.notes", "%1 note(s), hover for details", "uwagi: %1 (najedź, aby zobaczyć)"},
 
     // ---- 3D view

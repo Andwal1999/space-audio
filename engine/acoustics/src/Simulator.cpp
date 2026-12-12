@@ -28,22 +28,53 @@ double axialDecayBoundT60(const ShoeboxRoom& room, const MediumProperties& mediu
     return worst;
 }
 
+double energyBeyondEnd(const EnergyHistogram& h, std::size_t band) {
+    // Decay rate from the last 40 % of the histogram (groups of 5 %, regression of log energy on
+    // time); the energy still to come after the end is then the integral of that exponential.
+    const std::size_t n = h.bins.size();
+    const std::size_t group = std::max<std::size_t>(1, n / 20);
+    std::vector<std::pair<double, double>> pts; // (group centre time, ln(energy per second))
+    for (std::size_t g0 = n - std::min(n, 8 * group); g0 + group <= n; g0 += group) {
+        double e = 0.0;
+        for (std::size_t i = g0; i < g0 + group; ++i) e += h.bins[i][band];
+        if (e > 0.0) pts.push_back({(static_cast<double>(g0) + 0.5 * static_cast<double>(group)) * h.binWidthS,
+                                    std::log(e / (static_cast<double>(group) * h.binWidthS))});
+    }
+    if (pts.size() < 3) return 0.0;
+    double st = 0, sy = 0, stt = 0, sty = 0;
+    for (const auto& [t, y] : pts) { st += t; sy += y; stt += t * t; sty += t * y; }
+    const double m = static_cast<double>(pts.size());
+    const double den = m * stt - st * st;
+    if (den <= 0.0) return 0.0;
+    const double slope = (m * sty - st * sy) / den; // 1/s, energy
+    if (!(slope < 0.0)) return 0.0; // no measurable decay (noise of few detections): unknown
+    const double tEnd = static_cast<double>(n) * h.binWidthS;
+    const double powerAtEnd = std::exp((sy - slope * st) / m + slope * tEnd);
+    return powerAtEnd / -slope;
+}
+
 double decayTimeToLevel(const EnergyHistogram& h, double levelDb) {
     if (h.bins.empty()) return 0.0;
     double worst = 0.0;
     for (std::size_t b = 0; b < kNumBands; ++b) {
-        double bandTotal = 0.0;
-        for (const auto& bin : h.bins) bandTotal += bin[b];
-        if (bandTotal <= 0.0) continue;
+        double inside = 0.0;
+        for (const auto& bin : h.bins) inside += bin[b];
+        if (inside <= 0.0) continue;
+        // The histogram may end before the decay does (it is traced for a limited time): the
+        // energy after its end belongs to the total too. Without it, the Schroeder curve of a cut
+        // histogram always "reaches" any level just before the cut.
+        const double beyond = energyBeyondEnd(h, b);
+        const double bandTotal = inside + beyond;
         // Schroeder integration: the first bin whose remaining energy is below the level.
         const double threshold = bandTotal * std::pow(10.0, levelDb / 10.0);
+        if (beyond > threshold) return -1.0; // not reached within the histogram
         double remaining = bandTotal;
         std::size_t i = 0;
         for (; i < h.bins.size(); ++i) {
             if (remaining <= threshold) break;
             remaining -= h.bins[i][b];
         }
-        if (remaining > threshold) return -1.0; // not reached within the histogram
+        if (remaining > threshold) return -1.0;
         worst = std::max(worst, static_cast<double>(i) * h.binWidthS);
     }
     return worst;
@@ -246,8 +277,8 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         // Low-frequency modes can ring longer than the geometric tail (e.g. axial modes between hard walls):
         // render them over their own decay and cut where the whole response has decayed by 60 dB.
         std::size_t nModal = nGeo;
+        double slowest = 0.0;
         if (automaticLength) {
-            double slowest = 0.0;
             for (const auto& m : dampedShoeboxModes(modalRoom, res.medium, xo.lowPassEdgeHz())) slowest = std::max(slowest, m.t60S());
             const double lm = std::clamp(1.1 * slowest + 0.05, length, kMaxIrLengthS);
             nModal = std::max(nGeo, static_cast<std::size_t>(std::ceil(lm * fs)));
@@ -271,8 +302,19 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
                 double total = 0.0;
                 for (std::size_t k = 0; k < nGeo; ++k) total += rr.early[k] * rr.early[k] + rr.late[k] * rr.late[k];
                 for (double v : rr.modal) total += v * v;
+                // Modes that ring longer than the 15 s limit: the energy after the cut (exponential
+                // decay with the slowest mode's rate, from the level of the last 0.5 s) counts too.
+                double beyond = 0.0;
+                if (1.1 * slowest + 0.05 > kMaxIrLengthS && slowest > 0.0) {
+                    const std::size_t w = std::min(nModal - nGeo, static_cast<std::size_t>(0.5 * fs));
+                    double e = 0.0;
+                    for (std::size_t k = nModal - w; k < nModal; ++k) e += rr.modal[k] * rr.modal[k];
+                    const double tau = slowest / (6.0 * std::log(10.0)); // energy time constant, s
+                    if (w > 0) beyond = e / static_cast<double>(w) * tau * fs;
+                }
+                total += beyond;
                 const double threshold = total * 1e-6;
-                double remaining = 0.0;
+                double remaining = beyond;
                 std::size_t k = nModal;
                 while (k > nGeo) {
                     const double v = rr.modal[k - 1];
@@ -283,8 +325,10 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
                 cut = std::max(cut, k);
             }
             n = std::min(nModal, cut + static_cast<std::size_t>(0.05 * fs));
-            if (n > nGeo && n >= static_cast<std::size_t>(kMaxIrLengthS * fs) - 1)
-                res.warnings.push_back("The decay is longer than the 15 s impulse-response limit; the tail is cut at 15 s.");
+            const std::string cutNote = "The decay is longer than the 15 s impulse-response limit; the tail is cut at 15 s.";
+            if (n > nGeo && n >= static_cast<std::size_t>(kMaxIrLengthS * fs) - 1 &&
+                std::find(res.warnings.begin(), res.warnings.end(), cutNote) == res.warnings.end())
+                res.warnings.push_back(cutNote);
         }
         for (auto& rr : res.receivers) rr.modal.resize(n, 0.0);
     }
