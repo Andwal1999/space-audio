@@ -6,9 +6,46 @@
 #include <chrono>
 #include <cmath>
 #include <future>
+#include <limits>
 #include <stdexcept>
 
 namespace space {
+
+double axialDecayBoundT60(const ShoeboxRoom& room, const MediumProperties& medium, std::size_t b) {
+    if (!medium.propagates || medium.speedOfSound.value <= 0.0) return 0.0;
+    const double c = medium.speedOfSound.value, m = medium.energyAttenuationPerM(b);
+    double worst = 0.0;
+    for (int a = 0; a < 3; ++a) {
+        const double d = room.size[a];
+        // One round trip between the two walls of this axis at normal incidence.
+        const double keep = (1.0 - room.surfaces[2 * a].absorptionAt(b, 1.0)) * (1.0 - room.surfaces[2 * a + 1].absorptionAt(b, 1.0));
+        const double lossPerTrip = -std::log(std::max(keep, 1e-300)) + m * 2.0 * d; // nepers of energy
+        if (lossPerTrip <= 0.0) return std::numeric_limits<double>::infinity();
+        worst = std::max(worst, 6.0 * std::log(10.0) * (2.0 * d / c) / lossPerTrip);
+    }
+    return worst;
+}
+
+double decayTimeToLevel(const EnergyHistogram& h, double levelDb) {
+    if (h.bins.empty()) return 0.0;
+    double worst = 0.0;
+    for (std::size_t b = 0; b < kNumBands; ++b) {
+        double bandTotal = 0.0;
+        for (const auto& bin : h.bins) bandTotal += bin[b];
+        if (bandTotal <= 0.0) continue;
+        // Schroeder integration: the first bin whose remaining energy is below the level.
+        const double threshold = bandTotal * std::pow(10.0, levelDb / 10.0);
+        double remaining = bandTotal;
+        std::size_t i = 0;
+        for (; i < h.bins.size(); ++i) {
+            if (remaining <= threshold) break;
+            remaining -= h.bins[i][b];
+        }
+        if (remaining > threshold) return -1.0; // not reached within the histogram
+        worst = std::max(worst, static_cast<double>(i) * h.binWidthS);
+    }
+    return worst;
+}
 
 ShoeboxRoom resolveRoom(const SceneDesc& scene, const MediumProperties& medium, std::vector<std::string>* notes) {
     ShoeboxRoom room = scene.room;
@@ -53,15 +90,18 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         return res;
     }
 
-    // IR length: long enough for the slowest band to decay well past -60 dB.
-    double length = sim.maxTimeS;
-    if (length <= 0.0) {
+    // IR length. With an explicit maxTimeS it is used as given. Otherwise the rays are traced for
+    // an upper bound of the decay time and the IR is then cut where the simulated late energy
+    // has really decayed by 60 dB (plus a margin): diffuse-field formulas such as Eyring
+    // underestimate the decay of rooms with unevenly distributed absorption and smooth walls.
+    const bool automaticLength = sim.maxTimeS <= 0.0;
+    double traceLength = sim.maxTimeS;
+    if (automaticLength) {
         double tmax = 0.0;
-        for (std::size_t b = 0; b < kNumBands; ++b) tmax = std::max(tmax, eyringT60(scene.room, res.medium, b));
-        length = std::clamp(1.4 * tmax + 0.1, 0.3, 15.0);
+        for (std::size_t b = 0; b < kNumBands; ++b)
+            tmax = std::max({tmax, eyringT60(scene.room, res.medium, b), axialDecayBoundT60(scene.room, res.medium, b)});
+        traceLength = std::clamp(1.2 * tmax + 0.1, kMinIrLengthS, kMaxIrLengthS);
     }
-    res.lengthS = length;
-    const auto n = static_cast<std::size_t>(std::ceil(length * fs));
 
     double radius = sim.receiverRadiusM;
     if (radius <= 0.0) {
@@ -79,7 +119,23 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         if (!scene.room.contains(r.position, radius))
             res.warnings.push_back("Receiver '" + r.name + "' is closer to a wall than the detector radius; late energy near it is less accurate.");
 
-    const auto histograms = traceRays(scene, res.medium, length, radius, sim.imageSourceOrder, &res.rayStats);
+    const auto histograms = traceRays(scene, res.medium, traceLength, radius, sim.imageSourceOrder, &res.rayStats);
+
+    double length = traceLength;
+    if (automaticLength) {
+        double t60 = 0.0;
+        bool reached = true;
+        for (const auto& h : histograms) {
+            const double t = decayTimeToLevel(h, -60.0);
+            if (t < 0.0) reached = false; else t60 = std::max(t60, t);
+        }
+        // 10 % + 50 ms beyond the -60 dB point; never longer than traced.
+        if (reached) length = std::clamp(1.1 * t60 + 0.05, kMinIrLengthS, traceLength);
+        else if (traceLength >= kMaxIrLengthS)
+            res.warnings.push_back("The decay is longer than the 15 s impulse-response limit; the tail is cut at 15 s.");
+    }
+    res.lengthS = length;
+    const auto n = static_cast<std::size_t>(std::ceil(length * fs));
 
     // Receivers are independent: render them in parallel.
     res.receivers.resize(scene.receivers.size());
