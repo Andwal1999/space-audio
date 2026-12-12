@@ -1,7 +1,10 @@
 #pragma once
 #include "space/core/Vec3.h"
 #include "space/physics/Medium.h"
+#include "space/materials/Material.h"
 #include "space/physics/ShoeboxRoom.h"
+#include <array>
+#include <optional>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -37,6 +40,12 @@ struct SceneDesc {
     std::string name = "untitled";
     double sampleRate = 48000.0;
     ShoeboxRoom room;
+    /**
+     * Material of each surface (same order as ShoeboxRoom::surfaces). When set, it replaces the
+     * explicit coefficients in room.surfaces: the simulation resolves it for the current medium
+     * (absorption vs frequency and angle, scattering). When empty, room.surfaces is used as given.
+     */
+    std::array<std::optional<materials::MaterialDefinition>, 6> materials{};
     MediumState medium;
     SourceDesc source;
     std::vector<ReceiverDesc> receivers{ReceiverDesc{}};

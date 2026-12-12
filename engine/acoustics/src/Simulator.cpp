@@ -1,6 +1,7 @@
 #include "space/acoustics/Simulator.h"
 #include "space/acoustics/Analysis.h"
 #include "space/acoustics/LateSynthesis.h"
+#include "space/materials/Resolve.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -9,11 +10,28 @@
 
 namespace space {
 
-SimulationResult simulate(const SceneDesc& scene) {
+ShoeboxRoom resolveRoom(const SceneDesc& scene, const MediumProperties& medium, std::vector<std::string>* notes) {
+    ShoeboxRoom room = scene.room;
+    for (int k = 0; k < 6; ++k) {
+        if (!scene.materials[k]) continue;
+        materials::ResolvedInfo info;
+        room.surfaces[k] = materials::resolve(*scene.materials[k], medium, &info);
+        if (notes)
+            for (const auto& n : info.notes)
+                if (std::find(notes->begin(), notes->end(), n) == notes->end()) notes->push_back(n);
+    }
+    return room;
+}
+
+SimulationResult simulate(const SceneDesc& sceneIn) {
     const auto t0 = std::chrono::steady_clock::now();
     SimulationResult res;
-    res.medium = computeMedium(scene.medium);
+    res.medium = computeMedium(sceneIn.medium);
     res.warnings = res.medium.notes;
+    // Work on a copy whose room holds the materials resolved for this medium.
+    SceneDesc scene = sceneIn;
+    scene.room = resolveRoom(sceneIn, res.medium, &res.warnings);
+    res.room = scene.room;
     const double fs = scene.sampleRate;
     const auto& sim = scene.simulation;
 

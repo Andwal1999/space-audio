@@ -1,5 +1,6 @@
 // spacecli: render a SPACE scene (JSON) to impulse responses, a report and listening examples.
 #include "Report.h"
+#include "Materials.h"
 #include "space/core/Constants.h"
 #include "space/core/FFT.h"
 #include "space/core/Random.h"
@@ -19,7 +20,8 @@ namespace {
 int usage() {
     std::cerr << "usage:\n"
                  "  spacecli render <scene.json> <output-dir> [--input dry.wav]\n"
-                 "  spacecli print-scene <scene.json>\n";
+                 "  spacecli print-scene <scene.json>\n"
+                 "  spacecli materials            (Markdown table of the built-in material library)\n";
     return 2;
 }
 
@@ -91,6 +93,10 @@ void writeDemo(const fs::path& dir, const std::string& name, const std::vector<d
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "materials") {
+        try { std::cout << spacecli::materialsMarkdown(); return 0; }
+        catch (const std::exception& e) { std::cerr << "error: " << e.what() << "\n"; return 1; }
+    }
     if (argc < 3) return usage();
     const std::string cmd = argv[1];
     try {

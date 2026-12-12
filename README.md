@@ -3,7 +3,7 @@
 Silnik fizycznej symulacji akustycznej dla produktów **SPACE REVERB** (a w przyszłości **SPACE DELAY**).
 Projektujesz przestrzeń, a pogłos jest wynikiem jej fizyki.
 
-Pełna architektura: [docs/architecture.md](docs/architecture.md). Raport etapu 2: [docs/reports/stage2.md](docs/reports/stage2.md).
+Pełna architektura: [docs/architecture.md](docs/architecture.md). Raporty: [etap 2](docs/reports/stage2.md), [etap 2b](docs/reports/stage2b.md), [etap 3](docs/reports/stage3.md). Biblioteka materiałów: [docs/materials.md](docs/materials.md).
 
 ## Stan projektu
 
@@ -12,7 +12,8 @@ Pełna architektura: [docs/architecture.md](docs/architecture.md). Raport etapu 
 | 1 | Architektura | gotowe |
 | 2 | Prototyp prostopadłościennego pomieszczenia (źródła pozorne + ray tracing, powietrze ISO 9613-1) | gotowe |
 | 2b | Prosta wtyczka VST3 / Standalone bez własnego GUI, splot bez latencji | gotowe (Linux sprawdzony; Windows budowany w CI) |
-| 3–10 | Materiały, gazy, model hybrydowy, geometrie 3D, GUI, VST3, testy | planowane |
+| 3 | Biblioteka materiałów (dane z literatury, kąt padania, zależność od ośrodka, materiały własne) | gotowe |
+| 4–10 | Gazy, model hybrydowy, geometrie 3D, GUI, VST3, testy | planowane |
 
 ## Budowanie (Linux)
 
@@ -37,7 +38,7 @@ cmake --build build/plugin --config Release
 ```
 
 Wynik: `build/plugin/products/space_reverb/SpaceReverb_artefacts/Release/VST3/SPACE REVERB.vst3` i `Standalone/`.
-Parametry: wymiary pomieszczenia, materiały ścian/podłogi/sufitu (na razie poglądowe), ośrodek (powietrze/próżnia),
+Parametry: wymiary pomieszczenia, materiały (wszystkie ściany, każda ściana osobno, podłoga, sufit; biblioteka + własny absorber porowaty), ośrodek (powietrze/próżnia),
 temperatura, wilgotność, ciśnienie, położenie źródła i słuchacza, rozstaw mikrofonów AB, Dry/Wet, jakość symulacji.
 Latencja: 0 próbek. Symulacja w tle (najpierw szkic, potem pełna jakość), zmiana IR z przenikaniem 150 ms.
 
@@ -50,18 +51,21 @@ spacecli render examples/scenes/small_studio.json out/small_studio
 Powstaje `ir.wav` (odpowiedź impulsowa, kanały = mikrofony), `ir_early.wav`, `ir_late.wav`,
 `report.md` (po polsku), `report.json` i katalog `demo/` z sygnałami testowymi (suche i z pogłosem).
 Własne nagranie: `--input moje.wav` (ta sama częstotliwość próbkowania co scena).
+`spacecli materials` wypisuje tabelę biblioteki materiałów (Markdown).
 
 ## Struktura
 
 ```
 engine/core        matematyka, FFT, bank filtrów oktawowych, WAV (bez JUCE)
-engine/physics     ośrodek (powietrze ISO 9613-1, próżnia), pomieszczenie, materiały
+engine/physics     ośrodek (powietrze ISO 9613-1, próżnia), pomieszczenie
+engine/materials   biblioteka materiałów, modele pochłaniania i rozpraszania, zależność od kąta i ośrodka
 engine/acoustics   źródła pozorne, ray tracing, synteza IR, mody, analiza, symulator
 engine/render      splot w czasie rzeczywistym (FIR + dwa poziomy partycji FFT), bez alokacji w wątku audio
 products/space_reverb  wtyczka JUCE (VST3 + Standalone) i test dymny
 tools/spacecli     scena JSON -> WAV + raport
 tests              testy jednostkowe i walidacji fizycznej (Catch2)
 examples/scenes    przykładowe sceny
+data/materials     wbudowana biblioteka materiałów (JSON ze źródłami danych)
 docs               architektura, decyzje (ADR), raporty
 ```
 
@@ -69,4 +73,5 @@ Zasady: silnik nie zależy od JUCE, każda wartość fizyczna ma etykietę wiary
 symulacja nigdy nie działa w wątku audio, żadnych atrap funkcji.
 
 Kod jest własnością autora projektu. Wszelkie prawa zastrzeżone. Biblioteki zewnętrzne: `third_party/`
-(Catch2, Boost Software License 1.0), nlohmann/json (MIT, pobierany przez CMake).
+(Catch2, Boost Software License 1.0), nlohmann/json (MIT, pobierany przez CMake). Dane materiałów: tabele M. Vorländera
+(*Auralization*, 2008) w transkrypcji pyroomacoustics (MIT), szczegóły w `docs/materials.md`.
