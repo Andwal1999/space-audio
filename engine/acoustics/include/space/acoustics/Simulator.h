@@ -34,6 +34,23 @@ struct SimulationResult {
  */
 ShoeboxRoom resolveRoom(const SceneDesc& scene, const MediumProperties& medium, std::vector<std::string>* notes = nullptr);
 
+/** Automatic impulse responses are between these lengths (seconds). */
+inline constexpr double kMinIrLengthS = 0.3;
+inline constexpr double kMaxIrLengthS = 15.0;
+
+/**
+ * Upper bound of the decay time (T60, s) in band b for purely specular sound bouncing along one
+ * room axis at normal incidence, the slowest-decaying path of a shoebox. Used to decide how long
+ * to trace before the real decay is known.
+ */
+double axialDecayBoundT60(const ShoeboxRoom& room, const MediumProperties& medium, std::size_t band);
+
+/**
+ * Time (s) at which the backward-integrated (Schroeder) energy of the histogram has fallen by
+ * levelDb (negative) in every band. -1 if some band does not get there within the histogram.
+ */
+double decayTimeToLevel(const EnergyHistogram& h, double levelDb);
+
 /** Run the complete stage-2 simulation for a scene. Throws std::runtime_error on invalid scenes. */
 SimulationResult simulate(const SceneDesc& scene);
 

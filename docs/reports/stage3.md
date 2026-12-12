@@ -62,7 +62,12 @@ mineralna, grubszy własny absorber pochłania więcej, próżnia nadal daje dok
    beton: 250 Hz ma 15 s, a 500 Hz 7,6 s). Wynika to z łagodnego przejścia między pasmami przy budowie odpowiedzi
    impulsowej (etap 2). Krzywa energii z ray tracingu w samym paśmie zgadza się z Eyringiem. Do poprawy w etapie
    modelu hybrydowego.
-3. Odpowiedź impulsowa ma najwyżej 15 s; bardzo twarde i duże sale (beton, kościół w niskich pasmach) są ucinane.
+3. Odpowiedź impulsowa ma najwyżej 15 s; bardzo twarde i duże sale (beton, kościół w niskich pasmach) są ucinane
+   (raport sceny ostrzega o tym).
+4. **Poprawka po scaleniu:** długość odpowiedzi impulsowej liczono z Eyringa (1,4 × T60 + 0,1 s). W sali domyślnej
+   wtyczki (8×6×3,5 m, płyta g-k, sufit akustyczny) Eyring daje 0,7 s, a symulacja 2,2 s, więc ogon był ucinany po 1,1 s.
+   Teraz promienie są śledzone do górnej granicy zaniku (droga osiowa między dwiema ścianami), a odpowiedź kończy się
+   10 % + 50 ms po spadku energii z symulacji o 60 dB we wszystkich pasmach (w tej sali: 2,4 s). Test to sprawdza.
 
 ## Czego jeszcze nie ma
 
