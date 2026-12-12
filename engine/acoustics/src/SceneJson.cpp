@@ -84,7 +84,29 @@ SceneDesc sceneFromJson(const std::string& text) {
     if (j.contains("medium")) {
         const json& m = j.at("medium");
         const std::string type = m.value("type", "air");
-        if (!mediumTypeFromString(type, s.medium.type)) throw std::runtime_error("medium.type: stage 2 supports 'air' and 'vacuum'");
+        Gas g;
+        if (mediumTypeFromString(type, s.medium.type)) {
+        } else if (gas::fromId(type, g) && g != Gas::WaterVapour) {
+            s.medium = MediumState::pure(g); // e.g. "helium": a pure gas
+        } else {
+            throw std::runtime_error("medium.type: 'air', 'vacuum', 'mixture' or a gas id (helium, hydrogen, nitrogen, oxygen, "
+                                     "carbon_dioxide, argon, neon, krypton, xenon)");
+        }
+        if (m.contains("composition")) {
+            // {"helium": 0.8, "oxygen": 0.2} - mole (volume) fractions, normalised by the engine.
+            s.medium.type = MediumType::Mixture;
+            s.medium.composition.clear();
+            for (const auto& [key, val] : m.at("composition").items()) {
+                Gas cg;
+                if (!gas::fromId(key, cg) || cg == Gas::WaterVapour)
+                    throw std::runtime_error("medium.composition: unknown gas '" + key + "' (water vapour comes from humidityPercent)");
+                const double x = val.get<double>();
+                if (!(x >= 0.0)) throw std::runtime_error("medium.composition: fractions must be >= 0");
+                s.medium.composition.push_back({cg, x});
+            }
+        }
+        if (s.medium.type == MediumType::Mixture && s.medium.composition.empty())
+            throw std::runtime_error("medium: type 'mixture' needs a 'composition'");
         s.medium.temperatureC = m.value("temperatureC", s.medium.temperatureC);
         s.medium.pressurePa = m.value("pressureKPa", s.medium.pressurePa / 1000.0) * 1000.0;
         s.medium.relativeHumidityPercent = m.value("humidityPercent", s.medium.relativeHumidityPercent);
@@ -138,6 +160,11 @@ std::string sceneToJson(const SceneDesc& s) {
     j["surfaces"] = surf;
     j["medium"] = {{"type", toString(s.medium.type)}, {"temperatureC", s.medium.temperatureC},
                    {"pressureKPa", s.medium.pressurePa / 1000.0}, {"humidityPercent", s.medium.relativeHumidityPercent}};
+    if (s.medium.type == MediumType::Mixture) {
+        json comp = json::object();
+        for (const auto& c : s.medium.composition) comp[gas::id(c.gas)] = c.fraction;
+        j["medium"]["composition"] = comp;
+    }
     j["source"] = {{"position", writeVec3(s.source.position)}};
     json rec = json::array();
     for (const auto& r : s.receivers) rec.push_back({{"name", r.name}, {"position", writeVec3(r.position)}});

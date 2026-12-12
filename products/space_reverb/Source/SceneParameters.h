@@ -20,6 +20,8 @@ inline constexpr const char* customThickness = "custom_absorber_thickness"; ///<
 inline constexpr const char* customFlow = "custom_absorber_flow_resistivity"; ///< kPa s/m^2
 inline constexpr const char* customGap = "custom_absorber_air_gap";       ///< mm, cavity behind the layer
 inline constexpr const char* medium = "medium";
+inline constexpr const char* admixture = "admixture";
+inline constexpr const char* admixtureFraction = "admixture_fraction";
 inline constexpr const char* temperature = "temperature";
 inline constexpr const char* humidity = "humidity";
 inline constexpr const char* pressure = "pressure";
@@ -45,6 +47,17 @@ std::array<std::optional<space::materials::MaterialDefinition>, 6> buildMaterial
 
 /** Build the scene from the current parameter values (thread-safe: reads atomics only). */
 space::SceneDesc buildScene(const juce::AudioProcessorValueTreeState& state, double sampleRate, bool draft);
+
+/** Polish display names of the "Medium" choices; index 0 = air, 1 = vacuum, then pure gases. */
+const juce::StringArray& mediumNames();
+/** Polish display names of the admixture choices; index 0 = none. */
+const juce::StringArray& admixtureNames();
+/** Medium state described by the current parameter values. */
+space::MediumState buildMedium(const juce::AudioProcessorValueTreeState& state);
+/** Polish text for an engine medium note key (space::MediumProperties::noteKeys); empty if unknown. */
+juce::String mediumNotePl(const std::string& key);
+/** One-line Polish summary of the computed medium (gas, c, rho, absorption at 1 kHz and 8 kHz). */
+juce::String mediumSummaryPl(const space::MediumProperties& m);
 
 /**
  * Polish display names of the selectable materials: the built-in library (engine/materials,

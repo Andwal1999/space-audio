@@ -37,7 +37,20 @@ double slopeBetween(const std::vector<double>& edc, double fs, double hiDb, doub
 std::array<DecayParameters, kNumBands> analyseDecay(const std::vector<double>& ir, double fs) {
     std::array<DecayParameters, kNumBands> out{};
     const auto bands = BandFilterBank::split(ir, fs, BandFilterBank::kAnalysisTransition);
+    // A band holding less than -60 dB of the strongest band's energy (e.g. 16 kHz in dry CO2, absorbed within
+    // centimetres) contains only filter-bank leakage from other bands: its decay is not measurable.
+    std::array<double, kNumBands> energy{};
+    double maxEnergy = 0.0;
     for (std::size_t b = 0; b < kNumBands; ++b) {
+        for (double v : bands[b]) energy[b] += v * v;
+        maxEnergy = std::max(maxEnergy, energy[b]);
+    }
+    for (std::size_t b = 0; b < kNumBands; ++b) {
+        if (!(energy[b] > 1e-6 * maxEnergy)) {
+            const double nan = std::numeric_limits<double>::quiet_NaN();
+            out[b].edtS = out[b].t20S = out[b].t30S = nan;
+            continue;
+        }
         const auto edc = energyDecayCurveDb(bands[b]);
         out[b].edtS = -60.0 / slopeBetween(edc, fs, 0.0, -10.0);
         out[b].t20S = -60.0 / slopeBetween(edc, fs, -5.0, -25.0);

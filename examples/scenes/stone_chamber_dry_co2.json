@@ -1,0 +1,75 @@
+{
+  "name": "Stone Chamber filled with dry CO2 (stage 4)",
+  "sampleRate": 48000,
+  "room": {
+    "type": "shoebox",
+    "dimensions": [
+      12.0,
+      7.0,
+      9.0
+    ]
+  },
+  "surfaces": {
+    "all": {
+      "name": "illustrative: rough stone",
+      "absorption": [
+        0.02,
+        0.02,
+        0.03,
+        0.04,
+        0.05,
+        0.05,
+        0.05,
+        0.05,
+        0.05
+      ],
+      "scattering": [
+        0.1,
+        0.15,
+        0.25,
+        0.4,
+        0.5,
+        0.6,
+        0.6,
+        0.6,
+        0.6
+      ]
+    }
+  },
+  "medium": {
+    "type": "carbon_dioxide",
+    "temperatureC": 12,
+    "pressureKPa": 101.325,
+    "humidityPercent": 0
+  },
+  "source": {
+    "position": [
+      3.0,
+      3.5,
+      1.8
+    ]
+  },
+  "receivers": [
+    {
+      "name": "L",
+      "position": [
+        8.5,
+        3.2,
+        1.6
+      ]
+    },
+    {
+      "name": "R",
+      "position": [
+        8.5,
+        3.8,
+        1.6
+      ]
+    }
+  ],
+  "simulation": {
+    "imageSourceOrder": 4,
+    "rays": 60000,
+    "seed": 1
+  }
+}

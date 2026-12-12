@@ -69,7 +69,8 @@ ControlPanel::ControlPanel(SpaceReverbProcessor& p) : processor(p) {
         {"tab.materials", {{pid::walls, false}, {pid::wallFront, true}, {pid::wallBack, true}, {pid::wallLeft, true},
                            {pid::wallRight, true}, {pid::floorMat, false}, {pid::ceiling, false},
                            {pid::customThickness, true}, {pid::customFlow, true}, {pid::customGap, true}}, "help.materials.note"},
-        {"tab.medium", {{pid::medium, false}, {pid::temperature, false}, {pid::humidity, true}, {pid::pressure, true}}, nullptr},
+        {"tab.medium", {{pid::medium, false}, {pid::admixture, true}, {pid::admixtureFraction, true}, {pid::temperature, false},
+                        {pid::humidity, true}, {pid::pressure, true}}, "help.medium.note"},
         {"tab.source", {{pid::srcX, false}, {pid::srcY, false}, {pid::srcZ, true}}, nullptr},
         {"tab.listener", {{pid::lisX, false}, {pid::lisY, false}, {pid::lisZ, true}, {pid::spacing, true}}, nullptr},
         {"tab.mix", {{pid::wet, false}, {pid::dry, false}, {pid::quality, true}}, nullptr},
@@ -118,6 +119,7 @@ ControlPanel::ControlPanel(SpaceReverbProcessor& p) : processor(p) {
                     else if (id == pid::customFlow) unit = juce::String::fromUTF8(" kPa·s/m²");
                     else if (id == pid::temperature) unit = juce::String::fromUTF8(" °C");
                     else if (id == pid::humidity) { decimals = 0; unit = " %"; }
+                    else if (id == pid::admixtureFraction) unit = " %";
                     else if (id == pid::pressure) unit = " kPa";
                     else if (id == pid::dry || id == pid::wet) unit = " dB";
                     s.textFromValueFunction = [decimals, unit](double v) { return localNumber(v, decimals) + unit; };
@@ -186,7 +188,8 @@ void ControlPanel::refresh(const VisualSnapshotPtr& s) {
         } else {
             txt << tr("medium.computed") << "\n" << "c = " << localNumber(m.speedOfSound.value, 1) << " m/s\n"
                 << juce::String::fromUTF8("ρ = ") << localNumber(m.density.value, 3) << juce::String::fromUTF8(" kg/m³\n")
-                << "Z = " << localNumber(m.characteristicImpedance.value, 0) << juce::String::fromUTF8(" Pa·s/m");
+                << "Z = " << localNumber(m.characteristicImpedance.value, 0) << juce::String::fromUTF8(" Pa·s/m\n")
+                << juce::String::fromUTF8("γ = ") << localNumber(m.heatCapacityRatio.value, 3);
             if (advanced) {
                 txt << "\n" << tr("medium.attenuation") << " "
                     << localNumber(m.attenuationDbPerM[4], 4) << " / " << localNumber(m.attenuationDbPerM[6], 4) << " / "
