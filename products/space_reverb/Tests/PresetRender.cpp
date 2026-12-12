@@ -42,15 +42,9 @@ int main(int argc, char** argv) {
         // Every key of the preset must be understood (no typo'd material or gas silently ignored).
         for (const auto& nv : preset.values)
             check(p->state.getParameter(nv.name.toString()) != nullptr, preset.name + ": parameter " + nv.name.toString());
-        const auto materials = buildMaterials(p->state);
-        for (const auto& nv : preset.values) {
-            if (!nv.value.isString()) continue;
-            auto* prm = dynamic_cast<juce::AudioParameterChoice*>(p->state.getParameter(nv.name.toString()));
-            const auto key = nv.value.toString();
-            const bool known = prm != nullptr && (key == "same" || mediumKeys().contains(key) || admixtureKeys().contains(key) ||
-                                                  materialKeys().contains(key) || key == "physical" || key == "creative");
-            check(known, preset.name + ": value '" + key + "' of " + nv.name.toString());
-        }
+        for (const auto& nv : preset.values)
+            if (nv.value.isString())
+                check(pm.isKnownValue(nv.name.toString(), nv.value), preset.name + ": value '" + nv.value.toString() + "' of " + nv.name.toString());
         check(!pm.isModified() && pm.currentName() == preset.name, preset.name + ": applied, not modified");
 
         const auto scene = buildScene(p->state, 48000.0, !full);
@@ -66,9 +60,9 @@ int main(int argc, char** argv) {
                 t125 = d[1].t30S; t30 = d[4].t30S; t4k = d[6].t30S;
             }
             std::printf("    %-34s V=%9.1f m3  c=%7.1f m/s  T30 125/1k/4k = %5.2f / %5.2f / %5.2f s  IR=%5.2f s  %.0f ms\n", preset.name.toRawUTF8(),
-                        r.room.volume(), r.medium.speedOfSound.value, t125, t30, t4k, r.lengthS, r.elapsedS * 1000.0);
+                        r.volume, r.medium.speedOfSound.value, t125, t30, t4k, r.lengthS, r.elapsedS * 1000.0);
             summary << "| " << preset.name << " | " << (creativePreset ? "kreatywny" : "fizyczny") << " | "
-                    << juce::String(juce::roundToInt(r.room.volume())) << " | " << (r.silent ? juce::String("-") : juce::String(juce::roundToInt(r.medium.speedOfSound.value)))
+                    << juce::String(juce::roundToInt(r.volume)) << " | " << (r.silent ? juce::String("-") : juce::String(juce::roundToInt(r.medium.speedOfSound.value)))
                     << " | " << (r.silent ? juce::String("-") : juce::String(t125, 2)) << " | " << (r.silent ? juce::String("-") : juce::String(t30, 2))
                     << " | " << (r.silent ? juce::String("-") : juce::String(t4k, 2)) << " | " << juce::String(r.lengthS, 2) << " |\n";
             if (full && !r.silent) {

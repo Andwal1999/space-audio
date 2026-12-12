@@ -22,5 +22,8 @@ std::array<DecayParameters, kNumBands> analyseDecay(const std::vector<double>& i
 /** Classical diffuse-field estimates including air absorption. */
 double sabineT60(const ShoeboxRoom& room, const MediumProperties& m, std::size_t band);
 double eyringT60(const ShoeboxRoom& room, const MediumProperties& m, std::size_t band);
+/** Same estimates for any room shape: volume and the area of each material slot (stage 6). */
+double sabineT60(double volume, const std::array<double, 6>& slotAreas, const ShoeboxRoom& slots, const MediumProperties& m, std::size_t band);
+double eyringT60(double volume, const std::array<double, 6>& slotAreas, const ShoeboxRoom& slots, const MediumProperties& m, std::size_t band);
 
 } // namespace space

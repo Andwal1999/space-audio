@@ -51,6 +51,9 @@ public:
     /** Parameters that presets store (everything except Dry, Wet and quality). */
     static bool isPresetParameter(const juce::String& id);
 
+    /** True when the value is valid for the parameter (known key or number). */
+    bool isKnownValue(const juce::String& id, const juce::var& v) const;
+
     /** JSON text of a preset (the format of user preset files). */
     static juce::String toJson(const Preset& p);
     /** Parse built-in or user preset JSON; returns false on malformed input. */

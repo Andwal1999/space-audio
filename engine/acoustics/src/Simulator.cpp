@@ -3,6 +3,7 @@
 #include "space/acoustics/LateSynthesis.h"
 #include "space/core/Constants.h"
 #include "space/materials/Resolve.h"
+#include "space/geometry/RoomShape.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -69,8 +70,9 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
     // Work on a copy whose room holds the materials resolved for this medium.
     SceneDesc scene = sceneIn;
     const CreativeSettings& cre = sceneIn.creative;
+    scene.room = resolveRoom(sceneIn, res.medium, &res.warnings);
+    scene.room.size = geometry::effectiveSize(scene.shape.kind, scene.room.size);
     creative::applyGeometry(scene, cre);                 // CREATIVE: room scale (no-op in PHYSICAL mode)
-    scene.room = resolveRoom(scene, res.medium, &res.warnings);
     creative::applyMedium(res.medium, cre);              // CREATIVE: speed of sound, medium losses, decay stretch
     creative::applySurfaces(scene.room, cre);            // CREATIVE: wall absorption, tilt, decay stretch
     res.room = scene.room;
@@ -79,9 +81,29 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
     const double fs = scene.sampleRate;
     const auto& sim = scene.simulation;
 
-    if (!scene.room.contains(scene.source.position)) throw std::runtime_error("source must be inside the room");
+    // Stage 6: shapes other than the rectangular box are simulated on their mesh.
+    if (!geometry::isRectangular(scene.shape)) res.mesh = geometry::buildRoomMesh(scene.shape, scene.room.size);
+    const geometry::RoomMesh* mesh = res.mesh.get();
+    std::array<double, 6> slotAreas{};
+    if (mesh) {
+        res.volume = mesh->volume();
+        res.surfaceArea = mesh->totalArea();
+        slotAreas = mesh->slotAreas();
+    } else {
+        res.volume = scene.room.volume();
+        res.surfaceArea = scene.room.totalSurfaceArea();
+        for (int k = 0; k < 6; ++k) slotAreas[static_cast<std::size_t>(k)] = scene.room.surfaceArea(k);
+    }
+    auto inside = [&](const Vec3& p) { return mesh ? mesh->contains(p) : scene.room.contains(p); };
+    auto wallDistance = [&](const Vec3& p) {
+        if (mesh) return mesh->distanceToSurface(p);
+        const Vec3 L = scene.room.size;
+        return std::min({p.x, p.y, p.z, L.x - p.x, L.y - p.y, L.z - p.z});
+    };
+
+    if (!inside(scene.source.position)) throw std::runtime_error("source must be inside the room");
     for (const auto& r : scene.receivers)
-        if (!scene.room.contains(r.position)) throw std::runtime_error("receiver '" + r.name + "' must be inside the room");
+        if (!inside(r.position)) throw std::runtime_error("receiver '" + r.name + "' must be inside the room");
 
     if (!res.medium.propagates) {
         // Vacuum (or invalid state): exact silence on the simulated path. No fake reverb.
@@ -106,7 +128,7 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
     if (automaticLength) {
         double tmax = 0.0;
         for (std::size_t b = 0; b < kNumBands; ++b)
-            tmax = std::max({tmax, eyringT60(scene.room, res.medium, b), axialDecayBoundT60(scene.room, res.medium, b)});
+            tmax = std::max({tmax, eyringT60(res.volume, slotAreas, scene.room, res.medium, b), axialDecayBoundT60(scene.room, res.medium, b)});
         traceLength = std::clamp(1.2 * tmax + 0.1, kMinIrLengthS, kMaxIrLengthS);
     }
     if (frozen) traceLength = std::max(traceLength, std::min(cre.freezeTimeS, creative::kFreezeLengthS) + 0.05);
@@ -115,19 +137,20 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
     if (radius <= 0.0) {
         // Automatic: volume/ray-count rule, but never larger than 1 m or 90 % of the distance
         // from any receiver to the nearest surface (the detector must stay inside the room).
-        radius = std::min(automaticReceiverRadius(scene.room.volume(), sim.rayCount), 1.0);
-        for (const auto& r : scene.receivers) {
-            const Vec3 p = r.position, L = scene.room.size;
-            const double dWall = std::min({p.x, p.y, p.z, L.x - p.x, L.y - p.y, L.z - p.z});
-            radius = std::min(radius, 0.9 * dWall);
-        }
+        radius = std::min(automaticReceiverRadius(res.volume, sim.rayCount), 1.0);
+        for (const auto& r : scene.receivers) radius = std::min(radius, 0.9 * wallDistance(r.position));
         radius = std::max(radius, 0.05);
     }
     for (const auto& r : scene.receivers)
-        if (!scene.room.contains(r.position, radius))
+        if (wallDistance(r.position) < radius)
             res.warnings.push_back("Receiver '" + r.name + "' is closer to a wall than the detector radius; late energy near it is less accurate.");
 
-    auto histograms = traceRays(scene, res.medium, traceLength, radius, sim.imageSourceOrder, &res.rayStats);
+    std::vector<std::vector<Arrival>> curvedEchoes;
+    auto histograms = mesh ? traceRaysMesh(scene, *mesh, res.medium, traceLength, radius, sim.imageSourceOrder, &res.rayStats,
+                                                 &curvedEchoes)
+                                 : traceRays(scene, res.medium, traceLength, radius, sim.imageSourceOrder, &res.rayStats);
+    if (res.rayStats.lostRays > sim.rayCount / 1000)
+        res.warnings.push_back("Some rays left the room mesh through numerical gaps; the late energy may be slightly low.");
 
     double length = traceLength;
     if (frozen) {
@@ -154,14 +177,23 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         const auto& r = scene.receivers[i];
         ReceiverResult& rr = res.receivers[i];
         rr.name = r.name;
-        rr.arrivals = computeImageSources(scene.room, res.medium, scene.source.position, r.position, sim.imageSourceOrder);
-        rr.early = renderArrivals(rr.arrivals, fs, nGeo);
+        rr.arrivals = mesh ? computeMeshImageSources(*mesh, scene.room.surfaces, res.medium, scene.source.position, r.position,
+                                                     sim.imageSourceOrder)
+                           : computeImageSources(scene.room, res.medium, scene.source.position, r.position, sim.imageSourceOrder);
+        if (mesh && i < curvedEchoes.size()) {
+            // Echoes from curved surfaces (ray-traced, coherent): rendered as impulses with the image sources.
+            auto all = rr.arrivals;
+            all.insert(all.end(), curvedEchoes[i].begin(), curvedEchoes[i].end());
+            rr.early = renderArrivals(all, fs, nGeo);
+        } else {
+            rr.early = renderArrivals(rr.arrivals, fs, nGeo);
+        }
         rr.histogram = histograms[i];
         // Different seed per receiver: spaced microphones see decorrelated diffuse fields.
         // CREATIVE reflection density k: the density law 4 pi c^3 t^2 / V is multiplied by k, and for
         // k < 1 its ceiling too, so the tail really becomes sparse (individual reflections audible).
         const double density = cre.enabled ? std::clamp(cre.reflectionDensity, 0.001, 100.0) : 1.0;
-        rr.late = synthesizeLate(rr.histogram, fs, nGeo, scene.room.volume() / density, res.medium.speedOfSound.value,
+        rr.late = synthesizeLate(rr.histogram, fs, nGeo, res.volume / density, res.medium.speedOfSound.value,
                                  sim.seed * 7919u + i, 20000.0 * std::min(1.0, density));
     };
     std::vector<std::future<void>> jobs;
@@ -170,15 +202,31 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
     for (auto& j : jobs) j.get();
 
     std::size_t n = nGeo;
+    // Wave model room: the room itself, or for other shapes an equivalent box (same volume, same proportions
+    // as the bounding box, same materials): an approximation of mode density and decay, not of the exact
+    // mode frequencies and shapes of that geometry (docs/adr/0007).
+    ShoeboxRoom modalRoom = scene.room;
+    Vec3 modalOrigin{}, modalScale{1, 1, 1};
+    if (mesh) {
+        const Vec3 bb = mesh->boundsMax() - mesh->boundsMin();
+        const double k = std::cbrt(res.volume / (bb.x * bb.y * bb.z));
+        modalRoom.size = bb * k;
+        modalOrigin = mesh->boundsMin();
+        modalScale = {k, k, k};
+    }
+    auto toModal = [&](const Vec3& p) {
+        const Vec3 q = p - modalOrigin;
+        return Vec3{q.x * modalScale.x, q.y * modalScale.y, q.z * modalScale.z};
+    };
     // A frozen tail is held by the geometric model in every band; the modes would keep decaying
     // under it, so the wave model is not used then (CREATIVE freeze only).
     bool useWaveModel = sim.waveModel && !frozen;
     if (useWaveModel) {
         // In enormous rooms (CREATIVE scale) the modes below the crossover are so dense that the field
         // there is diffuse: the geometric model is valid and the mode sum would cost seconds-minutes.
-        const double xoHz = sim.crossoverHz > 0.0 ? sim.crossoverHz : automaticCrossoverHz(scene.room, res.medium);
+        const double xoHz = sim.crossoverHz > 0.0 ? sim.crossoverHz : automaticCrossoverHz(modalRoom, res.medium);
         const double edge = Crossover{xoHz, 0.5}.lowPassEdgeHz();
-        const double pairs = expectedModeCount(scene.room, res.medium.speedOfSound.value, 1.5 * edge) *
+        const double pairs = expectedModeCount(modalRoom, res.medium.speedOfSound.value, 1.5 * edge) *
                              (edge * 4.0 * static_cast<double>(nGeo) / fs);
         if (pairs > kMaxModalPairs) {
             useWaveModel = false;
@@ -186,9 +234,13 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         }
     }
     if (useWaveModel) {
+        if (mesh) {
+            res.modesApproximate = true;
+            res.warnings.push_back("Room modes of this shape are approximated by an equivalent box of the same volume and proportions.");
+        }
         // Hybrid model (stage 5, docs/adr/0006): room modes below the crossover, geometric model above.
         // Amplitude-complementary zero-phase crossover: modal * low + geometric * high.
-        const Crossover xo{sim.crossoverHz > 0.0 ? sim.crossoverHz : automaticCrossoverHz(scene.room, res.medium), 0.5};
+        const Crossover xo{sim.crossoverHz > 0.0 ? sim.crossoverHz : automaticCrossoverHz(modalRoom, res.medium), 0.5};
         res.crossoverHz = xo.frequencyHz;
         const double c = res.medium.speedOfSound.value;
         // Low-frequency modes can ring longer than the geometric tail (e.g. axial modes between hard walls):
@@ -196,15 +248,15 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         std::size_t nModal = nGeo;
         if (automaticLength) {
             double slowest = 0.0;
-            for (const auto& m : dampedShoeboxModes(scene.room, res.medium, xo.lowPassEdgeHz())) slowest = std::max(slowest, m.t60S());
+            for (const auto& m : dampedShoeboxModes(modalRoom, res.medium, xo.lowPassEdgeHz())) slowest = std::max(slowest, m.t60S());
             const double lm = std::clamp(1.1 * slowest + 0.05, length, kMaxIrLengthS);
             nModal = std::max(nGeo, static_cast<std::size_t>(std::ceil(lm * fs)));
         }
-        res.maxModeHz = chooseMaxModeHz(scene.room, c, xo, fs, nModal, scene.receivers.size());
-        res.modes = dampedShoeboxModes(scene.room, res.medium, res.maxModeHz);
+        res.maxModeHz = chooseMaxModeHz(modalRoom, c, xo, fs, nModal, scene.receivers.size());
+        res.modes = dampedShoeboxModes(modalRoom, res.medium, res.maxModeHz);
         std::vector<Vec3> positions;
-        for (const auto& r : scene.receivers) positions.push_back(r.position);
-        auto modal = renderModalLowpass(res.modes, scene.room, res.medium, scene.source.position, positions, fs, nModal, xo,
+        for (const auto& r : scene.receivers) positions.push_back(toModal(r.position));
+        auto modal = renderModalLowpass(res.modes, modalRoom, res.medium, toModal(scene.source.position), positions, fs, nModal, xo,
                                         sim.threads);
         for (std::size_t i = 0; i < res.receivers.size(); ++i) {
             auto& rr = res.receivers[i];

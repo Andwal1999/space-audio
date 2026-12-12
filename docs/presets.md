@@ -1,15 +1,15 @@
 # Presety SPACE REVERB
 
-Preset to pełny opis przestrzeni: geometria (na razie prostopadłościan), materiały wszystkich powierzchni, ośrodek
+Preset to pełny opis przestrzeni: geometria (kształt sali i jego parametry), materiały wszystkich powierzchni, ośrodek
 (gaz, domieszka, temperatura, wilgotność, ciśnienie), położenie źródła i słuchacza, rozstaw mikrofonów, tryb i wartości
 kreatywne. Presety **nie zmieniają** Dry, Wet ani jakości symulacji: to ustawienia sesji, nie przestrzeni.
 
 ## Biblioteka wbudowana
 
-Plik `data/presets/builtin.json` (wkompilowany we wtyczkę). 24 presety:
+Plik `data/presets/builtin.json` (wkompilowany we wtyczkę). 25 presetów:
 
 - **Pomieszczenia**: Małe studio, Kabina wokalna, Salon, Studio nagrań, Sala koncertowa, Katedra, Kamienna komora,
-  Hala przemysłowa, Duża aula, Drewniany pokój, Próżnia.
+  Hala przemysłowa, Duża aula, Drewniany pokój, Tunel, Próżnia. Katedra, Sala koncertowa, Hala przemysłowa i Tunel używają kształtów sal z etapu 6, reszta to prostopadłościany.
 - **Eksperymentalne gazy**: Kamienna komora z helem, Sala koncertowa w ksenonie, Studio w wodorze, Heliox 80/20,
   Piwnica z suchym CO₂, Rozrzedzone powietrze (10 kPa), Sprężone powietrze (1 MPa).
 - **Kreatywne** (tryb KREATYWNY): Przestrzeń nieskończona, Zamrożona katedra, Rozciągnięty drewniany pokój,

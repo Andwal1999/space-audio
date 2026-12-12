@@ -109,7 +109,7 @@ void SpaceReverbEditor::updateStatus(const VisualSnapshotPtr& s) {
         else text = s->draft ? tr("status.draftOnly") : tr("status.full");
         if (!s->silent)
             text << "   |   "
-                 << trf("status.summary", {localNumber(s->simulatedVolume(), 1), localNumber(s->medium.speedOfSound.value, 1),
+                 << trf("status.summary", {localNumber(s->volume, 1), localNumber(s->medium.speedOfSound.value, 1),
                                            localNumber(s->decay[4].t30S, 2), juce::String(juce::roundToInt(s->elapsedS * 1000.0))});
         colour = busy ? ui::colours::textDim : ui::colours::text;
         for (const auto& w : s->warnings) {

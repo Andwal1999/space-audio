@@ -9,6 +9,12 @@ namespace pid {
 inline constexpr const char* length = "room_length";
 inline constexpr const char* width = "room_width";
 inline constexpr const char* height = "room_height";
+inline constexpr const char* shape = "room_shape";             ///< stage 6: geometry::ShapeKind (same order)
+inline constexpr const char* cornerRadius = "corner_radius";   ///< m, rounded corners
+inline constexpr const char* splay = "wall_splay";             ///< deg, non-parallel side walls
+inline constexpr const char* tilt = "ceiling_tilt";            ///< deg, sloped ceiling
+inline constexpr const char* vault = "vault_height";           ///< share of the height taken by the vault / roof / dome
+inline constexpr const char* curvature = "vault_curvature";    ///< 0 = straight (gable, cone) .. 1 = round
 inline constexpr const char* walls = "walls_material";        ///< all four walls
 inline constexpr const char* wallFront = "wall_front_material"; ///< x = 0 (behind the source); "same as walls" by default
 inline constexpr const char* wallBack = "wall_back_material";   ///< x = length (behind the listener)
@@ -63,6 +69,25 @@ const juce::StringArray& mediumKeys();
 const juce::StringArray& admixtureKeys();
 /** Stable keys of materialNames(): material ids of the library, then custom_porous_absorber. */
 const juce::StringArray& materialKeys();
+
+/** Polish display names of the room shapes, in geometry::ShapeKind order. */
+const juce::StringArray& shapeNames();
+/** Room shape from the current parameter values. */
+space::geometry::RoomShape buildShape(const juce::AudioProcessorValueTreeState& state);
+/** Dimensions used by the current shape (the cube and the sphere use the length for all three). */
+space::Vec3 roomSize(const juce::AudioProcessorValueTreeState& state);
+/** True when the parameter applies to the shape (shape-specific controls are hidden otherwise). */
+bool shapeUsesParameter(space::geometry::ShapeKind kind, const juce::String& id);
+/** Room mesh for a shape (cached, thread-safe); null for the rectangular box. */
+std::shared_ptr<const space::geometry::RoomMesh> roomMesh(const space::geometry::RoomShape& shape, const space::Vec3& size);
+
+/**
+ * Source, listener and microphone positions in metres from the parameter values. Positions are shares
+ * of the room dimensions; in rooms that do not fill their bounding box (dome, sphere ...) a point outside
+ * is moved towards the room centre until it is inside, with a small distance to the surfaces.
+ */
+struct Positions { space::Vec3 source, listener, micL, micR; };
+Positions computePositions(const juce::AudioProcessorValueTreeState& state);
 
 /** Parameters that change the scene (a change triggers a new simulation). */
 const juce::StringArray& sceneParameterIds();

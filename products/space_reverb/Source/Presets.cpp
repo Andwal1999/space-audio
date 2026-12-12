@@ -13,6 +13,11 @@ const juce::StringArray* keysFor(const juce::String& id) {
     if (id == pid::medium) return &mediumKeys();
     if (id == pid::admixture) return &admixtureKeys();
     if (id == pid::walls || id == pid::floorMat || id == pid::ceiling) return &materialKeys();
+    if (id == pid::shape) { // geometry::ShapeKind order
+        static const juce::StringArray k{"box", "cube", "irregular", "rounded_box", "vaulted_hall", "tunnel", "cathedral",
+                                         "concert_hall", "industrial_hall", "cylinder", "dome", "ellipsoid", "sphere"};
+        return &k;
+    }
     if (id == pid::mode) {
         static const juce::StringArray k{"physical", "creative"};
         return &k;
@@ -99,6 +104,12 @@ bool PresetManager::decode(juce::RangedAudioParameter& p, const juce::var& v, fl
         return true;
     }
     return false;
+}
+
+bool PresetManager::isKnownValue(const juce::String& id, const juce::var& v) const {
+    auto* p = state.getParameter(id);
+    float plain = 0.0f;
+    return p != nullptr && decode(*p, v, plain);
 }
 
 void PresetManager::apply(const Preset& preset) {

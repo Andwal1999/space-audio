@@ -85,7 +85,9 @@ ControlPanel::ControlPanel(SpaceReverbProcessor& p) : processor(p) {
     struct Def { const char* id; bool adv; };
     struct SectionDef { const char* title; std::vector<Def> rows; const char* note; };
     const SectionDef defs[] = {
-        {"tab.room", {{pid::length, false}, {pid::width, false}, {pid::height, false}}, nullptr},
+        {"tab.room", {{pid::shape, false}, {pid::length, false}, {pid::width, false}, {pid::height, false},
+                      {pid::cornerRadius, false}, {pid::splay, false}, {pid::tilt, false}, {pid::vault, false}, {pid::curvature, false}},
+         "help.shape.note"},
         {"tab.materials", {{pid::walls, false}, {pid::wallFront, true}, {pid::wallBack, true}, {pid::wallLeft, true},
                            {pid::wallRight, true}, {pid::floorMat, false}, {pid::ceiling, false},
                            {pid::customThickness, true}, {pid::customFlow, true}, {pid::customGap, true}}, "help.materials.note"},
@@ -144,6 +146,8 @@ ControlPanel::ControlPanel(SpaceReverbProcessor& p) : processor(p) {
                 row->combo = std::make_unique<juce::ComboBox>();
                 for (int i = 0; i < choice->choices.size(); ++i) row->combo->addItem(i18n::trName(choice->choices[i]), i + 1);
                 row->comboAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(p.state, rd.id, *row->combo);
+                // The shape decides which shape controls are shown: relayout right away.
+                if (juce::String(rd.id) == pid::shape) row->combo->onChange = [this] { layoutSection(); };
                 content.addAndMakeVisible(*row->combo);
             } else {
                 auto& s = *(row->slider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight));
@@ -162,7 +166,9 @@ ControlPanel::ControlPanel(SpaceReverbProcessor& p) : processor(p) {
                 } else {
                     int decimals = 1;
                     juce::String unit;
-                    if (id == pid::length || id == pid::width || id == pid::height || id == pid::spacing) { decimals = 2; unit = " m"; }
+                    if (id == pid::length || id == pid::width || id == pid::height || id == pid::spacing || id == pid::cornerRadius) { decimals = 2; unit = " m"; }
+                    else if (id == pid::splay || id == pid::tilt) unit = juce::String::fromUTF8("°");
+                    else if (id == pid::vault || id == pid::curvature) { decimals = 0; unit = " %"; }
                     else if (id == pid::customThickness || id == pid::customGap) { decimals = 0; unit = " mm"; }
                     else if (id == pid::customFlow) unit = juce::String::fromUTF8(" kPa·s/m²");
                     else if (id == pid::temperature) unit = juce::String::fromUTF8(" °C");
@@ -238,6 +244,22 @@ void ControlPanel::refresh(const VisualSnapshotPtr& s) {
         for (auto& r : sec->rows)
             if (r->slider && (r->id.startsWith("source_") || r->id.startsWith("listener_"))) r->slider->updateText();
 
+    // Room: volume and surface area of the simulated shape (computed from its mesh).
+    {
+        auto& room = *sections[0];
+        juce::String t;
+        if (s && s->volume > 0) {
+            t << i18n::trf("room.computed", {localNumber(s->volume, 1), localNumber(s->surfaceArea, 1)});
+            if (s->modesApproximate) t << "\n" << tr("room.modesApprox");
+        }
+        const bool shapeChanged = lastShape != static_cast<int>(buildShape(processor.state).kind);
+        if (room.computed.getText() != t || shapeChanged) {
+            room.computed.setText(t);
+            lastShape = static_cast<int>(buildShape(processor.state).kind);
+            if (current == 0) layoutSection();
+        }
+    }
+
     // Medium: properties the engine computed for the simulated state.
     auto& medium = *sections[2];
     juce::String txt;
@@ -300,7 +322,7 @@ void ControlPanel::layoutSection() {
         }
         const int indent = 9;
         for (auto& r : sec.rows) {
-            const bool show = visibleSection && (advanced || !r->advancedOnly);
+            const bool show = visibleSection && (advanced || !r->advancedOnly) && shapeUsesParameter(buildShape(processor.state).kind, r->id);
             juce::Component* ctl = r->slider ? static_cast<juce::Component*>(r->slider.get())
                                  : r->combo ? static_cast<juce::Component*>(r->combo.get()) : r->toggle.get();
             for (auto* c : {ctl, static_cast<juce::Component*>(&r->name), static_cast<juce::Component*>(&r->help),

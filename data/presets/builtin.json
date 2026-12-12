@@ -31,7 +31,8 @@
     "wall_left_material": "same",
     "wall_right_material": "same",
     "admixture": "none",
-    "admixture_fraction": 0
+    "admixture_fraction": 0,
+    "room_shape": "box"
    }
   },
   {
@@ -62,7 +63,8 @@
     "wall_left_material": "same",
     "wall_right_material": "same",
     "admixture": "none",
-    "admixture_fraction": 0
+    "admixture_fraction": 0,
+    "room_shape": "box"
    }
   },
   {
@@ -93,7 +95,8 @@
     "wall_left_material": "glass_double",
     "wall_right_material": "same",
     "admixture": "none",
-    "admixture_fraction": 0
+    "admixture_fraction": 0,
+    "room_shape": "box"
    }
   },
   {
@@ -124,13 +127,14 @@
     "wall_left_material": "same",
     "wall_right_material": "same",
     "admixture": "none",
-    "admixture_fraction": 0
+    "admixture_fraction": 0,
+    "room_shape": "box"
    }
   },
   {
    "name": "Sala koncertowa",
    "category": "Pomieszczenia",
-   "description": "Prostopadłościenna sala koncertowa (45 × 22 × 17 m): drewniana boazeria, publiczność w fotelach na parterze, puste fotele balkonu na tylnej ścianie, tynkowany sufit.",
+   "description": "Sala koncertowa z balkonami (45 × 22 × 17 m): drewniana boazeria, publiczność w fotelach na parterze, puste fotele na tylnej ścianie, tynkowany sufit.",
    "values": {
     "room_length": 45.0,
     "room_width": 22.0,
@@ -155,13 +159,14 @@
     "wall_left_material": "same",
     "wall_right_material": "same",
     "admixture": "none",
-    "admixture_fraction": 0
+    "admixture_fraction": 0,
+    "room_shape": "concert_hall"
    }
   },
   {
    "name": "Katedra",
    "category": "Pomieszczenia",
-   "description": "Kamienne wnętrze o największych dostępnych wymiarach (na razie prostopadłościan, bez sklepienia): drewniane ławki na posadzce, tkaniny za ołtarzem. Bardzo długi pogłos.",
+   "description": "Bazylika z nawami bocznymi (50 × 25 × 25 m), kamień wapienny, drewniane ławki na posadzce, tkaniny za ołtarzem. Bardzo długi pogłos.",
    "values": {
     "room_length": 50.0,
     "room_width": 25.0,
@@ -186,7 +191,8 @@
     "wall_left_material": "same",
     "wall_right_material": "same",
     "admixture": "none",
-    "admixture_fraction": 0
+    "admixture_fraction": 0,
+    "room_shape": "cathedral"
    }
   },
   {
@@ -217,13 +223,14 @@
     "wall_left_material": "same",
     "wall_right_material": "same",
     "admixture": "none",
-    "admixture_fraction": 0
+    "admixture_fraction": 0,
+    "room_shape": "box"
    }
   },
   {
    "name": "Hala przemysłowa",
    "category": "Pomieszczenia",
-   "description": "Pusta hala: ściany z cegły z głęboką spoiną, betonowa posadzka, gładki metalowy dach, chłodne i wilgotne powietrze.",
+   "description": "Pusta hala z dachem szedowym (50 × 30 × 12 m): ściany z cegły z głęboką spoiną, betonowa posadzka, gładki metalowy dach, chłodne i wilgotne powietrze.",
    "values": {
     "room_length": 50.0,
     "room_width": 30.0,
@@ -248,7 +255,8 @@
     "wall_left_material": "same",
     "wall_right_material": "same",
     "admixture": "none",
-    "admixture_fraction": 0
+    "admixture_fraction": 0,
+    "room_shape": "industrial_hall"
    }
   },
   {
@@ -279,7 +287,8 @@
     "wall_left_material": "same",
     "wall_right_material": "same",
     "admixture": "none",
-    "admixture_fraction": 0
+    "admixture_fraction": 0,
+    "room_shape": "box"
    }
   },
   {
@@ -310,7 +319,40 @@
     "wall_left_material": "same",
     "wall_right_material": "same",
     "admixture": "none",
-    "admixture_fraction": 0
+    "admixture_fraction": 0,
+    "room_shape": "box"
+   }
+  },
+  {
+   "name": "Tunel",
+   "category": "Pomieszczenia",
+   "description": "Betonowy tunel o zaokrąglonym sklepieniu (50 × 8 × 6 m): długie, gęstniejące echo wzdłuż osi.",
+   "values": {
+    "room_length": 50.0,
+    "room_width": 8.0,
+    "room_height": 6.0,
+    "walls_material": "concrete_rough",
+    "floor_material": "concrete_rough",
+    "ceiling_material": "concrete_rough",
+    "medium": "air",
+    "temperature": 14,
+    "humidity": 70,
+    "pressure": 101.3,
+    "source_x": 0.2,
+    "source_y": 0.5,
+    "source_z": 0.3,
+    "listener_x": 0.55,
+    "listener_y": 0.5,
+    "listener_z": 0.3,
+    "mic_spacing": 0.6,
+    "mode": "physical",
+    "wall_front_material": "same",
+    "wall_back_material": "same",
+    "wall_left_material": "same",
+    "wall_right_material": "same",
+    "admixture": "none",
+    "admixture_fraction": 0,
+    "room_shape": "tunnel"
    }
   },
   {
@@ -343,7 +385,8 @@
     "admixture": "none",
     "admixture_fraction": 0,
     "creative_room_scale": 4.0,
-    "creative_decay_stretch": 1.0
+    "creative_decay_stretch": 1.0,
+    "room_shape": "box"
    }
   },
   {
@@ -374,7 +417,8 @@
     "wall_left_material": "same",
     "wall_right_material": "same",
     "admixture": "none",
-    "admixture_fraction": 0
+    "admixture_fraction": 0,
+    "room_shape": "box"
    }
   },
   {
@@ -405,7 +449,8 @@
     "wall_left_material": "same",
     "wall_right_material": "same",
     "admixture": "none",
-    "admixture_fraction": 0
+    "admixture_fraction": 0,
+    "room_shape": "box"
    }
   },
   {
@@ -436,7 +481,8 @@
     "wall_left_material": "same",
     "wall_right_material": "same",
     "admixture": "none",
-    "admixture_fraction": 0
+    "admixture_fraction": 0,
+    "room_shape": "concert_hall"
    }
   },
   {
@@ -467,7 +513,8 @@
     "wall_left_material": "same",
     "wall_right_material": "same",
     "admixture": "none",
-    "admixture_fraction": 0
+    "admixture_fraction": 0,
+    "room_shape": "box"
    }
   },
   {
@@ -498,7 +545,8 @@
     "wall_left_material": "same",
     "wall_right_material": "same",
     "admixture": "oxygen",
-    "admixture_fraction": 20.0
+    "admixture_fraction": 20.0,
+    "room_shape": "box"
    }
   },
   {
@@ -529,7 +577,8 @@
     "wall_left_material": "same",
     "wall_right_material": "same",
     "admixture": "none",
-    "admixture_fraction": 0
+    "admixture_fraction": 0,
+    "room_shape": "box"
    }
   },
   {
@@ -560,7 +609,8 @@
     "wall_left_material": "same",
     "wall_right_material": "same",
     "admixture": "none",
-    "admixture_fraction": 0
+    "admixture_fraction": 0,
+    "room_shape": "concert_hall"
    }
   },
   {
@@ -591,7 +641,8 @@
     "wall_left_material": "same",
     "wall_right_material": "same",
     "admixture": "none",
-    "admixture_fraction": 0
+    "admixture_fraction": 0,
+    "room_shape": "box"
    }
   },
   {
@@ -624,7 +675,8 @@
     "admixture": "none",
     "admixture_fraction": 0,
     "creative_freeze": true,
-    "creative_freeze_time": 300.0
+    "creative_freeze_time": 300.0,
+    "room_shape": "cathedral"
    }
   },
   {
@@ -657,7 +709,8 @@
     "admixture": "none",
     "admixture_fraction": 0,
     "creative_ir_stretch": 3.0,
-    "creative_reflection_density": 0.05
+    "creative_reflection_density": 0.05,
+    "room_shape": "box"
    }
   },
   {
@@ -689,7 +742,8 @@
     "wall_right_material": "same",
     "admixture": "none",
     "admixture_fraction": 0,
-    "creative_room_scale": 4.0
+    "creative_room_scale": 4.0,
+    "room_shape": "box"
    }
   },
   {
@@ -721,7 +775,8 @@
     "wall_right_material": "same",
     "admixture": "none",
     "admixture_fraction": 0,
-    "creative_wall_absorption": 0.15
+    "creative_wall_absorption": 0.15,
+    "room_shape": "box"
    }
   },
   {
@@ -753,7 +808,8 @@
     "wall_right_material": "same",
     "admixture": "none",
     "admixture_fraction": 0,
-    "creative_absorption_tilt": 1.0
+    "creative_absorption_tilt": 1.0,
+    "room_shape": "box"
    }
   }
  ]

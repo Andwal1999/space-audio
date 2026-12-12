@@ -1,6 +1,7 @@
 #include "SceneParameters.h"
 #include "ui/Strings.h"
 #include "space/materials/MaterialLibrary.h"
+#include <mutex>
 
 namespace spacereverb {
 
@@ -158,8 +159,93 @@ juce::String mediumSummaryPl(const space::MediumProperties& m) {
 
 int customMaterialIndex() { return static_cast<int>(library().size()); }
 
+const juce::StringArray& shapeNames() {
+    static const juce::StringArray names = [] {
+        // Same order as space::geometry::ShapeKind.
+        const char* n[] = {"Prostopadłościan", "Sześcian", "Nieregularny (ściany nierównoległe)", "Zaokrąglone narożniki",
+                           "Sala ze sklepieniem", "Tunel", "Katedra (bazylika z nawami bocznymi)", "Sala koncertowa (z balkonami)",
+                           "Hala przemysłowa (dach szedowy)", "Walec", "Kopuła", "Elipsoida", "Kula"};
+        juce::StringArray a;
+        for (const char* x : n) a.add(juce::String::fromUTF8(x));
+        jassert(a.size() == space::geometry::kNumShapeKinds);
+        return a;
+    }();
+    return names;
+}
+
+space::geometry::RoomShape buildShape(const juce::AudioProcessorValueTreeState& s) {
+    space::geometry::RoomShape sh;
+    sh.kind = static_cast<space::geometry::ShapeKind>(juce::jlimit(0, space::geometry::kNumShapeKinds - 1, juce::roundToInt(rawValue(s, pid::shape))));
+    sh.cornerRadiusM = rawValue(s, pid::cornerRadius);
+    sh.splayDeg = rawValue(s, pid::splay);
+    sh.ceilingTiltDeg = rawValue(s, pid::tilt);
+    sh.vaultFraction = rawValue(s, pid::vault) / 100.0;
+    sh.curvature = rawValue(s, pid::curvature) / 100.0;
+    return sh;
+}
+
+space::Vec3 roomSize(const juce::AudioProcessorValueTreeState& s) {
+    const space::Vec3 L{rawValue(s, pid::length), rawValue(s, pid::width), rawValue(s, pid::height)};
+    return space::geometry::effectiveSize(buildShape(s).kind, L);
+}
+
+bool shapeUsesParameter(space::geometry::ShapeKind k, const juce::String& id) {
+    using K = space::geometry::ShapeKind;
+    if (id == pid::width || id == pid::height) return k != K::Cube && k != K::Sphere;
+    if (id == pid::cornerRadius) return k == K::RoundedBox;
+    if (id == pid::splay || id == pid::tilt) return k == K::Irregular;
+    if (id == pid::vault) return k == K::VaultedHall || k == K::Cathedral || k == K::ConcertHall || k == K::IndustrialHall || k == K::Dome;
+    if (id == pid::curvature) return k == K::VaultedHall || k == K::Tunnel || k == K::Cathedral || k == K::ConcertHall || k == K::Dome;
+    return true;
+}
+
+std::shared_ptr<const space::geometry::RoomMesh> roomMesh(const space::geometry::RoomShape& sh, const space::Vec3& size) {
+    if (space::geometry::isRectangular(sh)) return nullptr;
+    // Building a mesh takes a few milliseconds: keep the last few (editor and worker ask for the same one).
+    struct Item { space::geometry::RoomShape shape; space::Vec3 size; std::shared_ptr<const space::geometry::RoomMesh> mesh; };
+    static std::mutex m;
+    static std::vector<Item> cache;
+    auto same = [&](const Item& it) {
+        return it.shape.kind == sh.kind && it.shape.cornerRadiusM == sh.cornerRadiusM && it.shape.splayDeg == sh.splayDeg &&
+               it.shape.ceilingTiltDeg == sh.ceilingTiltDeg && it.shape.vaultFraction == sh.vaultFraction &&
+               it.shape.curvature == sh.curvature && it.size.x == size.x && it.size.y == size.y && it.size.z == size.z;
+    };
+    {
+        const std::lock_guard<std::mutex> lock(m);
+        for (const auto& it : cache) if (same(it)) return it.mesh;
+    }
+    auto mesh = space::geometry::buildRoomMesh(sh, size);
+    const std::lock_guard<std::mutex> lock(m);
+    cache.push_back({sh, size, mesh});
+    if (cache.size() > 4) cache.erase(cache.begin());
+    return mesh;
+}
+
+Positions computePositions(const juce::AudioProcessorValueTreeState& s) {
+    const auto L = roomSize(s);
+    const auto mesh = roomMesh(buildShape(s), L);
+    Positions p;
+    p.source = {rawValue(s, pid::srcX) * L.x, rawValue(s, pid::srcY) * L.y, rawValue(s, pid::srcZ) * L.z};
+    p.listener = {rawValue(s, pid::lisX) * L.x, rawValue(s, pid::lisY) * L.y, rawValue(s, pid::lisZ) * L.z};
+    const double half = 0.5 * rawValue(s, pid::spacing);
+    if (!mesh) {
+        // AB pair along the width, kept inside the room.
+        auto clampY = [&](double y) { return juce::jlimit(0.05 * L.y, 0.95 * L.y, y); };
+        p.micL = {p.listener.x, clampY(p.listener.y + half), p.listener.z};
+        p.micR = {p.listener.x, clampY(p.listener.y - half), p.listener.z};
+        return p;
+    }
+    const double margin = juce::jlimit(0.1, 0.5, 0.1 * std::min({L.x, L.y, L.z}));
+    p.source = mesh->placeInside(p.source, margin);
+    p.listener = mesh->placeInside(p.listener, margin);
+    p.micL = mesh->placeInside(p.listener + space::Vec3{0, half, 0}, 0.5 * margin);
+    p.micR = mesh->placeInside(p.listener - space::Vec3{0, half, 0}, 0.5 * margin);
+    return p;
+}
+
 const juce::StringArray& sceneParameterIds() {
-    static const juce::StringArray ids{pid::length, pid::width, pid::height, pid::walls, pid::wallFront, pid::wallBack,
+    static const juce::StringArray ids{pid::length, pid::width, pid::height, pid::shape, pid::cornerRadius, pid::splay, pid::tilt,
+                                       pid::vault, pid::curvature, pid::walls, pid::wallFront, pid::wallBack,
                                        pid::wallLeft, pid::wallRight, pid::floorMat, pid::ceiling,
                                        pid::customThickness, pid::customFlow, pid::customGap,
                                        pid::medium, pid::admixture, pid::admixtureFraction, pid::temperature, pid::humidity, pid::pressure,
@@ -206,6 +292,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
     room->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::length, 1}, i18n::tr(pid::length), NormalisableRange<float>(2.0f, 50.0f, 0.01f, 0.5f), 8.0f, metres));
     room->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::width, 1}, i18n::tr(pid::width), NormalisableRange<float>(2.0f, 40.0f, 0.01f, 0.5f), 6.0f, metres));
     room->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::height, 1}, i18n::tr(pid::height), NormalisableRange<float>(2.0f, 25.0f, 0.01f, 0.5f), 3.5f, metres));
+    // Stage 6: room shape. Every value changes the mesh the simulation runs on.
+    auto deg = AudioParameterFloatAttributes().withLabel(String::fromUTF8("°"));
+    auto pct = AudioParameterFloatAttributes().withLabel("%");
+    room->addChild(std::make_unique<AudioParameterChoice>(ParameterID{pid::shape, 1}, i18n::tr(pid::shape), shapeNames(), 0));
+    room->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::cornerRadius, 1}, i18n::tr(pid::cornerRadius), NormalisableRange<float>(0.0f, 10.0f, 0.01f, 0.5f), 1.5f, metres));
+    room->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::splay, 1}, i18n::tr(pid::splay), NormalisableRange<float>(0.0f, 15.0f, 0.1f), 5.0f, deg));
+    room->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::tilt, 1}, i18n::tr(pid::tilt), NormalisableRange<float>(-15.0f, 15.0f, 0.1f), 4.0f, deg));
+    room->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::vault, 1}, i18n::tr(pid::vault), NormalisableRange<float>(0.0f, 90.0f, 0.1f), 35.0f, pct));
+    room->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::curvature, 1}, i18n::tr(pid::curvature), NormalisableRange<float>(0.0f, 100.0f, 0.1f), 100.0f, pct));
 
     // Materials: one choice for all walls, optional override per wall, floor, ceiling, and the
     // layer of the custom porous absorber. Display names are Polish (UTF-8).
@@ -335,18 +430,15 @@ space::SceneDesc buildScene(const juce::AudioProcessorValueTreeState& s, double 
     space::SceneDesc sc;
     sc.name = "plugin";
     sc.sampleRate = sampleRate;
-    const space::Vec3 L{rawValue(s, pid::length), rawValue(s, pid::width), rawValue(s, pid::height)};
-    sc.room.size = L;
+    sc.shape = buildShape(s);
+    sc.room.size = roomSize(s);
     sc.materials = buildMaterials(s);
 
     sc.medium = buildMedium(s);
 
-    sc.source.position = {rawValue(s, pid::srcX) * L.x, rawValue(s, pid::srcY) * L.y, rawValue(s, pid::srcZ) * L.z};
-    const space::Vec3 lis{rawValue(s, pid::lisX) * L.x, rawValue(s, pid::lisY) * L.y, rawValue(s, pid::lisZ) * L.z};
-    const double half = 0.5 * rawValue(s, pid::spacing);
-    auto clampY = [&](double y) { return juce::jlimit(0.05 * L.y, 0.95 * L.y, y); };
-    sc.receivers = {space::ReceiverDesc{"L", {lis.x, clampY(lis.y + half), lis.z}},
-                    space::ReceiverDesc{"R", {lis.x, clampY(lis.y - half), lis.z}}};
+    const auto pos = computePositions(s);
+    sc.source.position = pos.source;
+    sc.receivers = {space::ReceiverDesc{"L", pos.micL}, space::ReceiverDesc{"R", pos.micR}};
 
     sc.simulation.imageSourceOrder = draft ? 2 : 3;
     sc.simulation.rayCount = draft ? 4000 : 30000;

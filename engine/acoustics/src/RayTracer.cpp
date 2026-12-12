@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cmath>
 #include <thread>
+#include <unordered_map>
 
 namespace space {
 
@@ -39,8 +40,20 @@ Vec3 lambert(Random& rng, int axis, double sgn) {
     return d;
 }
 
+// Cosine-weighted direction around an arbitrary unit normal n.
+Vec3 lambertAround(Random& rng, const Vec3& n) {
+    const double u1 = rng.uniform(), u2 = rng.uniform();
+    const double r = std::sqrt(u1);
+    const double phi = 2.0 * constants::pi * u2;
+    const Vec3 helper = std::abs(n.x) < 0.9 ? Vec3{1, 0, 0} : Vec3{0, 1, 0};
+    const Vec3 t1 = geometry::cross(n, helper).normalized();
+    const Vec3 t2 = geometry::cross(n, t1);
+    return (t1 * (r * std::cos(phi)) + t2 * (r * std::sin(phi)) + n * std::sqrt(std::max(0.0, 1.0 - u1))).normalized();
+}
+
 struct Context {
     const ShoeboxRoom* room;
+    const geometry::RoomMesh* mesh = nullptr;
     const MediumProperties* medium;
     Vec3 source;
     std::vector<Vec3> receivers;
@@ -54,15 +67,23 @@ struct Context {
     std::array<BandArray, 6> scatter{};   // s
     std::array<double, 6> meanScatter{};
     std::vector<std::size_t> bands;          // bands traced in this pass
+    bool collectSpecular = false;
     std::uint64_t groupSalt = 0;
 };
 
 struct ChunkResult {
     std::vector<std::vector<BandArray>> hist; // [receiver][bin]
-    long long reflections = 0, detections = 0;
+    long long reflections = 0, detections = 0, lost = 0;
+    struct Spec { BandArray e{}; double et = 0, ew = 0; };
+    std::vector<std::unordered_map<long, Spec>> spec; // [receiver] fine bin -> accumulated specular energy
 };
 
+constexpr double kSpecBinS = 0.00025;
+
+void traceChunkMesh(const Context& ctx, int chunkIndex, ChunkResult& res);
+
 void traceChunk(const Context& ctx, int chunkIndex, ChunkResult& res) {
+    if (ctx.mesh) return traceChunkMesh(ctx, chunkIndex, res);
     Random rng(ctx.seed * 0x9E3779B97F4A7C15ull + ctx.groupSalt * 0x632BE59BD9B4E019ull
                + static_cast<std::uint64_t>(chunkIndex) + 1);
     res.hist.assign(ctx.receivers.size(), std::vector<BandArray>(ctx.numBins, BandArray{}));
@@ -152,10 +173,111 @@ void traceChunk(const Context& ctx, int chunkIndex, ChunkResult& res) {
     }
 }
 
+
+void traceChunkMesh(const Context& ctx, int chunkIndex, ChunkResult& res) {
+    Random rng(ctx.seed * 0x9E3779B97F4A7C15ull + ctx.groupSalt * 0x632BE59BD9B4E019ull
+               + static_cast<std::uint64_t>(chunkIndex) + 1);
+    res.hist.assign(ctx.receivers.size(), std::vector<BandArray>(ctx.numBins, BandArray{}));
+    res.spec.assign(ctx.receivers.size(), {});
+    const auto& mesh = *ctx.mesh;
+    const int first = chunkIndex * kChunk;
+    const int last = std::min(ctx.rayCount, first + kChunk);
+    const double e0 = 4.0 * constants::pi / ctx.rayCount;
+    const double receiverVolume = 4.0 / 3.0 * constants::pi * ctx.radius * ctx.radius * ctx.radius;
+    const double maxPath = ctx.maxTime * ctx.c;
+    const Vec3 ext = mesh.boundsMax() - mesh.boundsMin();
+    const double nudge = 1e-7 * std::max({ext.x, ext.y, ext.z});
+    const double far = 4.0 * (ext.x + ext.y + ext.z);
+
+    for (int ray = first; ray < last; ++ray) {
+        Vec3 pos = ctx.source;
+        Vec3 dir = uniformSphere(rng);
+        BandArray e = filledBands(e0);
+        double path = 0.0;
+        int order = 0;
+        bool specularOnly = true, touchedCurved = false;
+        const double cutoff = e0 * 1e-8; // -80 dB
+
+        while (path < maxPath) {
+            geometry::RayHit hit;
+            if (!mesh.intersect(pos, dir, 1e-12, far, hit)) { ++res.lost; break; }
+            const double tHit = hit.t;
+
+            const bool record = !(specularOnly && !touchedCurved && order <= ctx.excludeOrder);
+            const bool coherent = ctx.collectSpecular && specularOnly && touchedCurved && order <= ctx.excludeOrder;
+            if (record) {
+                for (std::size_t r = 0; r < ctx.receivers.size(); ++r) {
+                    const Vec3 rel = ctx.receivers[r] - pos;
+                    const double tc = rel.dot(dir);
+                    if (tc < 0.0 || tc > tHit) continue;
+                    const double d2 = rel.dot(rel) - tc * tc;
+                    const double r2 = ctx.radius * ctx.radius;
+                    if (d2 >= r2) continue;
+                    const double chord = 2.0 * std::sqrt(r2 - d2);
+                    const double t = (path + tc) / ctx.c;
+                    const auto bin = static_cast<std::size_t>(t / ctx.binWidth);
+                    if (bin >= ctx.numBins) continue;
+                    const double w = chord / receiverVolume;
+                    if (coherent) {
+                        auto& acc = res.spec[r][static_cast<long>(t / kSpecBinS)];
+                        double sum = 0;
+                        for (std::size_t b : ctx.bands) {
+                            const double v = e[b] * std::exp(-ctx.energyAtten[b] * tc) * w;
+                            acc.e[b] += v;
+                            sum += v;
+                        }
+                        acc.et += sum * t;
+                        acc.ew += sum;
+                    } else {
+                        for (std::size_t b : ctx.bands)
+                            res.hist[r][bin][b] += e[b] * std::exp(-ctx.energyAtten[b] * tc) * w;
+                    }
+                    ++res.detections;
+                }
+            }
+
+            path += tHit;
+            pos = pos + dir * tHit;
+            const auto& tri = mesh.triangles[static_cast<std::size_t>(hit.triangle)];
+            const int slot = tri.slot;
+            const bool curved = mesh.faces[static_cast<std::size_t>(tri.face)].curved;
+            const Vec3 ng = tri.normal;
+            const Vec3 ns = mesh.shadingNormal(hit);
+            const auto& surf = ctx.room->surfaces[static_cast<std::size_t>(slot)];
+            const double u = std::abs(dir.dot(ns));
+            double emax = 0.0;
+            for (std::size_t b : ctx.bands) {
+                const double keep = surf.angleDependent ? 1.0 - surf.absorptionAt(b, u) : ctx.keep[slot][b];
+                e[b] *= std::exp(-ctx.energyAtten[b] * tHit) * keep;
+                emax = std::max(emax, e[b]);
+            }
+            ++order;
+            ++res.reflections;
+            if (emax < cutoff) break;
+            touchedCurved = touchedCurved || curved;
+
+            const double sm = ctx.meanScatter[slot];
+            if (rng.uniform() < sm) {
+                for (std::size_t b : ctx.bands) e[b] *= ctx.scatter[slot][b] / sm;
+                dir = lambertAround(rng, ng);
+                specularOnly = false;
+            } else {
+                if (sm > 0.0)
+                    for (std::size_t b : ctx.bands) e[b] *= (1.0 - ctx.scatter[slot][b]) / (1.0 - sm);
+                Vec3 r = dir - ns * (2.0 * dir.dot(ns));
+                if (r.dot(ng) <= 1e-6) r = dir - ng * (2.0 * dir.dot(ng)); // smooth normal would leave the room
+                dir = r.normalized();
+            }
+            pos = pos + ng * nudge;
+        }
+    }
+}
 } // namespace
 
-std::vector<EnergyHistogram> traceRays(const SceneDesc& scene, const MediumProperties& medium,
-                                       double maxTimeS, double radius, int excludeOrder, RayTraceStats* stats) {
+namespace {
+std::vector<EnergyHistogram> traceDriver(const SceneDesc& scene, const geometry::RoomMesh* mesh, const MediumProperties& medium,
+                                         double maxTimeS, double radius, int excludeOrder, RayTraceStats* stats,
+                                         std::vector<std::vector<Arrival>>* curvedSpecular) {
     std::vector<EnergyHistogram> out(scene.receivers.size());
     const double binW = scene.simulation.histogramBinS;
     const auto numBins = static_cast<std::size_t>(std::ceil(maxTimeS / binW)) + 1;
@@ -164,6 +286,9 @@ std::vector<EnergyHistogram> traceRays(const SceneDesc& scene, const MediumPrope
 
     Context ctx;
     ctx.room = &scene.room;
+    ctx.mesh = mesh;
+    ctx.collectSpecular = mesh != nullptr && curvedSpecular != nullptr;
+    std::vector<std::unordered_map<long, ChunkResult::Spec>> spec(scene.receivers.size());
     ctx.medium = &medium;
     ctx.source = scene.source.position;
     for (const auto& r : scene.receivers) ctx.receivers.push_back(r.position);
@@ -234,6 +359,14 @@ std::vector<EnergyHistogram> traceRays(const SceneDesc& scene, const MediumPrope
         for (const auto& cr : groupResults) {
             st.reflections += cr.reflections;
             st.detections += cr.detections;
+            st.lostRays += cr.lost;
+            for (std::size_t r = 0; r < cr.spec.size(); ++r)
+                for (const auto& [k, v] : cr.spec[r]) {
+                    auto& a = spec[r][k];
+                    for (std::size_t b : ctx.bands) a.e[b] += v.e[b];
+                    a.et += v.et;
+                    a.ew += v.ew;
+                }
             for (std::size_t r = 0; r < out.size(); ++r)
                 for (std::size_t i = 0; i < numBins; ++i)
                     for (std::size_t b : ctx.bands) out[r].bins[i][b] += cr.hist[r][i][b];
@@ -241,7 +374,36 @@ std::vector<EnergyHistogram> traceRays(const SceneDesc& scene, const MediumPrope
     }
 
     if (stats) *stats = st;
+    if (curvedSpecular) {
+        curvedSpecular->assign(scene.receivers.size(), {});
+        for (std::size_t r = 0; r < spec.size(); ++r) {
+            for (const auto& [k, v] : spec[r]) {
+                if (v.ew <= 0.0) continue;
+                Arrival a;
+                a.timeS = v.et / v.ew;
+                a.distanceM = a.timeS * ctx.c;
+                a.order = -1; // order unknown per window (may mix orders); not drawn as a path
+                for (std::size_t b = 0; b < kNumBands; ++b) a.amplitude[b] = std::sqrt(std::max(0.0, v.e[b]));
+                (*curvedSpecular)[r].push_back(a);
+            }
+            std::sort((*curvedSpecular)[r].begin(), (*curvedSpecular)[r].end(),
+                      [](const Arrival& a, const Arrival& b) { return a.timeS < b.timeS; });
+        }
+    }
     return out;
+}
+
+} // namespace
+
+std::vector<EnergyHistogram> traceRays(const SceneDesc& scene, const MediumProperties& medium, double maxTimeS, double radius,
+                                       int excludeOrder, RayTraceStats* stats) {
+    return traceDriver(scene, nullptr, medium, maxTimeS, radius, excludeOrder, stats, nullptr);
+}
+
+std::vector<EnergyHistogram> traceRaysMesh(const SceneDesc& scene, const geometry::RoomMesh& mesh, const MediumProperties& medium,
+                                           double maxTimeS, double radius, int excludeOrder, RayTraceStats* stats,
+                                           std::vector<std::vector<Arrival>>* curvedSpecular) {
+    return traceDriver(scene, &mesh, medium, maxTimeS, radius, excludeOrder, stats, curvedSpecular);
 }
 
 } // namespace space
