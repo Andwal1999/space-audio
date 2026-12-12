@@ -3,6 +3,12 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      full_quality:
+        description: "Pełny test jakości wtyczki (wszystkie częstotliwości i bufory, soak 10 min)"
+        type: boolean
+        default: false
 
 jobs:
   engine-linux:
@@ -15,8 +21,17 @@ jobs:
         run: cmake --preset linux-release
       - name: Build
         run: cmake --build build/linux-release -j
-      - name: Test
-        run: ctest --test-dir build/linux-release --output-on-failure
+      - name: Test (engine + quality suite)
+        env:
+          SPACE_QUALITY_METRICS: ${{ github.workspace }}/quality/engine-linux.tsv
+        run: |
+          mkdir -p quality
+          ctest --test-dir build/linux-release --output-on-failure
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-engine-linux
+          path: quality/
       - name: Render example scenes
         run: |
           for s in examples/scenes/*.json; do
@@ -26,6 +41,53 @@ jobs:
         with:
           name: renders-linux
           path: renders/
+
+  # Plugin quality and performance test on Linux (cheap minutes): latency, DAW state, clicks,
+  # real-time safety incl. mutex probe, CPU 44.1-192 kHz x buffers 32-2048, soak, listening files,
+  # and the measured-values report. Runs for pull requests, main and manual runs.
+  plugin-quality-linux:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools and JUCE dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libfontconfig1-dev libfreetype-dev libxrandr-dev libxinerama-dev libxcursor-dev libgl1-mesa-dev libxi-dev libxext-dev libxcomposite-dev
+      - name: Configure
+        run: cmake -S . -B build/q -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPACE_BUILD_PLUGIN=ON
+      - name: Build quality test and engine tests
+        run: cmake --build build/q -j --target SpaceReverbQualityTest space_quality_tests space_rt_tests
+      - name: Engine quality suite (metrics)
+        env:
+          SPACE_QUALITY_METRICS: ${{ github.workspace }}/quality/engine-linux.tsv
+        run: |
+          mkdir -p quality
+          ./build/q/tests/quality/space_quality_tests
+          ./build/q/tests/quality/space_rt_tests
+      - name: Plugin quality and performance test
+        env:
+          SPACE_QUALITY_METRICS: ${{ github.workspace }}/quality/plugin-linux.tsv
+        run: |
+          MODE=--quick
+          if [ "${{ inputs.full_quality }}" = "true" ]; then MODE=--full; fi
+          ./build/q/products/space_reverb/SpaceReverbQualityTest_artefacts/Release/SpaceReverbQualityTest $MODE | tee quality/plugin-linux.log
+      - name: Listening files
+        run: ./build/q/products/space_reverb/SpaceReverbQualityTest_artefacts/Release/SpaceReverbQualityTest --render-only odsluch
+      - name: Measured-values report
+        if: always()
+        run: |
+          cat quality/engine-linux.tsv quality/plugin-linux.tsv > quality/linux.tsv || true
+          python3 tools/quality/make_report.py quality/pomiary.md Linux=quality/linux.tsv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-report-linux
+          path: quality/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: odsluch-pliki-testowe
+          path: odsluch/
 
   windows:
     runs-on: windows-2022
@@ -39,6 +101,13 @@ jobs:
         run: ctest --test-dir build/windows-x64 -C Release --output-on-failure
       - name: Plugin smoke test
         run: '& "build/windows-x64/products/space_reverb/SpaceReverbSmokeTest_artefacts/Release/SpaceReverbSmokeTest.exe"'
+      - name: Plugin quality and performance test (quick)
+        env:
+          SPACE_QUALITY_METRICS: ${{ github.workspace }}/quality/plugin-windows.tsv
+        run: |
+          New-Item -ItemType Directory -Force quality | Out-Null
+          & "build/windows-x64/products/space_reverb/SpaceReverbQualityTest_artefacts/Release/SpaceReverbQualityTest.exe" --quick | Tee-Object quality/plugin-windows.log
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Editor screenshots (BASIC / ADVANCED / every panel / vacuum)
         continue-on-error: true
         run: '& "build/windows-x64/products/space_reverb/SpaceReverbEditorSnapshot_artefacts/Release/SpaceReverbEditorSnapshot.exe" screenshots'
@@ -60,3 +129,4 @@ jobs:
             build/windows-x64/products/space_reverb/SpaceReverb_artefacts/Release/Standalone/
             build/windows-x64/tools/spacecli/Release/spacecli.exe
             screenshots/
+            quality/

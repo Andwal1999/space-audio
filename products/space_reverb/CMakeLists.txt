@@ -44,3 +44,10 @@ juce_add_console_app(SpaceReverbEditorSnapshot PRODUCT_NAME "SpaceReverbEditorSn
 target_sources(SpaceReverbEditorSnapshot PRIVATE Tests/EditorSnapshot.cpp)
 target_compile_definitions(SpaceReverbEditorSnapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
 target_link_libraries(SpaceReverbEditorSnapshot PRIVATE SpaceReverb juce::juce_recommended_config_flags)
+
+# Quality and performance test of the processor (stage 10): latency, state, clicks, real-time
+# safety, CPU for 44.1-192 kHz / buffers 32-2048, soak, listening files. See docs/testing.md.
+juce_add_console_app(SpaceReverbQualityTest PRODUCT_NAME "SpaceReverbQualityTest")
+target_sources(SpaceReverbQualityTest PRIVATE Tests/PluginQualityTest.cpp)
+target_compile_definitions(SpaceReverbQualityTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(SpaceReverbQualityTest PRIVATE SpaceReverb juce::juce_audio_formats juce::juce_recommended_config_flags ${CMAKE_DL_LIBS})
