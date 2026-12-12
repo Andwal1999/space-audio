@@ -9,19 +9,21 @@
    Nowy pogłos wchodzi płynnie (przenikanie 150 ms), bez trzasków.
 4. Przeciągnij źródło (pomarańczowe) albo parę mikrofonów w widoku 3D i posłuchaj, jak zmieniają się wczesne odbicia.
 5. Zmień materiał ścian na *Beton gładki* (dłuższy, jaśniejszy pogłos) albo na *Panel akustyczny* (krótki, suchy).
-6. W zakładce OŚRODEK wybierz *Hel*: dźwięk biegnie prawie 3 razy szybciej, odbicia przychodzą wcześniej, sala „maleje”.
+6. Wybierz gotową przestrzeń z listy presetów u góry okna, np. *Katedra* albo *Kamienna komora z helem*.
+7. W zakładce OŚRODEK wybierz *Hel*: dźwięk biegnie prawie 3 razy szybciej, odbicia przychodzą wcześniej, sala „maleje”.
 
 ## Budowa okna
 
 ![Okno w trybie ZAAWANSOWANY](img/editor_advanced.png)
 
+- **Pasek presetów** (pod nazwą): lista presetów, przyciski Zapisz..., Usuń, Folder i przełącznik **TRYB** (FIZYCZNY / KREATYWNY).
 - **Pasek górny:** nazwa, przełącznik **PODSTAWOWY / ZAAWANSOWANY** i pasek stanu (kubatura V, prędkość dźwięku c,
   czas pogłosu T30 przy 1 kHz, czas obliczeń). Gdy silnik ma uwagi do ustawień (np. wartość poza zakresem normy),
   pojawia się „uwagi: N”: najedź myszą, aby je przeczytać.
 - **Widok 3D (środek):** sala w skali, źródło, mikrofony L/P i odbicia lustrzane (kolor = rząd odbicia).
   Sterowanie: przeciągnij źródło lub mikrofon, aby je przesunąć; **Shift + przeciągnij** zmienia wysokość;
   przeciągnij tło, aby obrócić widok; kółko myszy przybliża; dwuklik przywraca widok.
-- **Panel ustawień (prawa strona):** zakładki POMIESZCZENIE, MATERIAŁY, OŚRODEK, ŹRÓDŁO, SŁUCHACZ, MIKS.
+- **Panel ustawień (prawa strona):** zakładki POMIESZCZENIE, MATERIAŁY, OŚRODEK, ŹRÓDŁO, SŁUCHACZ, MIKS i KREATYWNY.
   Pod każdym ustawieniem jest krótki opis, co ono robi fizycznie.
 - **Odpowiedź (dół):** obwiednia odpowiedzi impulsowej lewego mikrofonu i krzywa zaniku energii (Schroedera);
   w trybie ZAAWANSOWANY także czasy pogłosu w pasmach oktawowych i mody pomieszczenia.

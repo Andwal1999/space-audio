@@ -29,6 +29,10 @@ kubaturę i powierzchnię sali obliczone z siatki.
   hala przemysłowa (dach szedowy);
 - **okrągłe:** walec, kopuła, elipsoida, kula.
 
+![Katedra](img/shape_cathedral.png)
+
+![Kopuła](img/shape_dome.png)
+
 Płaskie powierzchnie odbijają jak lustra, zakrzywione są śledzone promieniami, więc słychać skupianie przez sklepienia
 i kopuły (kula brzmi długo i „metalicznie”, bo prawie nie rozprasza: to fizyka, nie błąd). Powierzchnie dostają materiał
 ścian, podłogi albo sufitu według kierunku, w którym są zwrócone (sklepienia i kopuły: materiał sufitu).

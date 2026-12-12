@@ -17,6 +17,7 @@ SPACE REVERB nie twierdzi, że jest dokładniejszy, niż pozwalają użyte model
   przyściennej przy bardzo niskim ciśnieniu. Ośrodek jest jednorodny (jeden gaz lub mieszanina w całej sali).
 - **Mikrofony:** para AB mikrofonów dookólnych. Gdy mikrofon stoi bardzo blisko ściany, późny pogłos w tym miejscu
   jest mniej dokładny (program to zgłasza).
-- **Długość pogłosu:** odpowiedź impulsowa ma najwyżej 15 s.
+- **Długość pogłosu:** odpowiedź impulsowa ma najwyżej 15 s (dłuższy ogon jest łagodnie wygaszany w ostatniej sekundzie).
+- **Tryb KREATYWNY** z definicji nie jest symulacją fizyczną; wszystko powyżej dotyczy trybu FIZYCZNEGO.
 
 Każda uwaga silnika o przekroczeniu zakresu modelu pojawia się w pasku stanu („uwagi: N”).

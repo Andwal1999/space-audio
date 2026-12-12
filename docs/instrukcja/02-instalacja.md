@@ -13,7 +13,7 @@
 | --- | --- |
 | Wtyczka VST3 | `C:\Program Files\Common Files\VST3\SPACE REVERB.vst3` (standardowy katalog VST3) |
 | Program samodzielny | `C:\Program Files\SPACE\SPACE REVERB\SPACE REVERB.exe` + skrót w menu Start |
-| Biblioteka (materiały, ośrodki, presety, sceny) | `C:\ProgramData\SPACE\SPACE REVERB\Biblioteka` |
+| Biblioteka (materiały, presety i przykładowe sceny do wglądu; wtyczka ma je wbudowane) | `C:\ProgramData\SPACE\SPACE REVERB\Biblioteka` |
 | Instrukcja użytkownika | katalog programu + skrót „Instrukcja SPACE REVERB” w menu Start |
 | spacecli (dla zaawansowanych) | `C:\Program Files\SPACE\SPACE REVERB\narzedzia\spacecli.exe` |
 
@@ -30,4 +30,4 @@ w Reaperze: *Options → Preferences → Plug-ins → VST → Re-scan*). Wtyczka
 ## Odinstalowanie
 
 *Start → SPACE REVERB → Odinstaluj SPACE REVERB* albo *Ustawienia → Aplikacje → SPACE REVERB → Odinstaluj*.
-Usuwane są wtyczka, program, biblioteka i instrukcja. Ustawienia zapisane w projektach DAW zostają w tych projektach.
+Usuwane są wtyczka, program, biblioteka i instrukcja. Ustawienia zapisane w projektach DAW zostają w tych projektach, a Twoje własne presety w `%APPDATA%\SPACE\SPACE REVERB\Presety`.
