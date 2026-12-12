@@ -132,10 +132,9 @@ TEST_CASE("Example scenes give stable, decaying impulse responses", "[quality][e
     REQUIRE(scenes >= 5);
 }
 
-TEST_CASE("A tail cut by the 15 s limit is reported to the user", "[quality][energy][known-issue][!mayfail]") {
-    // KNOWN ISSUE (reported, not fixed here): Simulator decides "the decay reached -60 dB" from
-    // the Schroeder integral of the *truncated* histogram, which always reaches any level near
-    // its end. A 24 s decay (stone church at 63 Hz) is then cut at 15 s without the warning.
+TEST_CASE("A tail cut by the 15 s limit is reported to the user", "[quality][energy]") {
+    // Regression test (found in stage 10, fixed in PR #10): a 24 s decay (stone church at 63 Hz)
+    // is cut at 15 s and the user must be told.
     std::ifstream f(std::filesystem::path(SPACE_SOURCE_DIR) / "examples" / "scenes" / "materials_stone_church.json");
     std::stringstream ss; ss << f.rdbuf();
     auto s = sceneFromJson(ss.str());
@@ -146,7 +145,7 @@ TEST_CASE("A tail cut by the 15 s limit is reported to the user", "[quality][ene
     for (const auto& b : d) if (std::isfinite(b.t30S)) longest = std::max(longest, b.t30S);
     const bool warned = std::any_of(r.warnings.begin(), r.warnings.end(), [](const std::string& w) { return w.find("15 s") != std::string::npos; });
     metric("energia", "kościół kamienny: najdłuższy T30 [s]", longest, "");
-    metric("energia", "kościół kamienny: ostrzeżenie o obcięciu IR na 15 s (1 = jest)", warned ? 1.0 : 0.0, "1 (znany błąd)");
+    metric("energia", "kościół kamienny: ostrzeżenie o obcięciu IR na 15 s (1 = jest)", warned ? 1.0 : 0.0, "1");
     REQUIRE(longest > kMaxIrLengthS);
     REQUIRE(warned);
 }
