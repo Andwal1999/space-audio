@@ -118,8 +118,12 @@ void traceChunk(const Context& ctx, int chunkIndex, ChunkResult& res) {
             path += tHit;
             pos = pos + dir * tHit;
             double emax = 0.0;
+            const auto& surf = ctx.room->surfaces[wall];
+            const bool angular = surf.angleDependent;
+            const double u = std::abs(dir[wall / 2]); // cos of the angle of incidence
             for (std::size_t b : ctx.bands) {
-                e[b] *= std::exp(-ctx.energyAtten[b] * tHit) * ctx.keep[wall][b];
+                const double keep = angular ? 1.0 - surf.absorptionAt(b, u) : ctx.keep[wall][b];
+                e[b] *= std::exp(-ctx.energyAtten[b] * tHit) * keep;
                 emax = std::max(emax, e[b]);
             }
             ++order;

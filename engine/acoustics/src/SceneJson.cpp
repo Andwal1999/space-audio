@@ -1,4 +1,5 @@
 #include "space/acoustics/Scene.h"
+#include "space/materials/MaterialLibrary.h"
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 
@@ -54,7 +55,20 @@ SceneDesc sceneFromJson(const std::string& text) {
             const std::string key = i < 0 ? "all" : ShoeboxRoom::kSurfaceNames[i];
             if (!surf.contains(key)) continue;
             const json& m = surf.at(key);
+            std::optional<materials::MaterialDefinition> def;
+            if (m.contains("material")) {
+                const json& mj = m.at("material");
+                if (mj.is_string()) {
+                    const auto* found = materials::MaterialLibrary::builtin().find(mj.get<std::string>());
+                    if (!found) throw std::runtime_error("surfaces." + key + ".material: unknown material '" + mj.get<std::string>() + "'");
+                    def = *found;
+                } else {
+                    def = materials::materialFromJson(mj.dump());
+                }
+            }
             for (int k = (i < 0 ? 0 : i); k < (i < 0 ? 6 : i + 1); ++k) {
+                if (def) { s.materials[k] = def; s.room.surfaces[k].name = def->id; continue; }
+                s.materials[k].reset();
                 auto& dst = s.room.surfaces[k];
                 dst.name = m.value("name", dst.name);
                 if (m.contains("absorption")) dst.absorption = readBands(m.at("absorption"), "absorption");
@@ -110,10 +124,17 @@ std::string sceneToJson(const SceneDesc& s) {
     j["sampleRate"] = s.sampleRate;
     j["room"] = {{"type", "shoebox"}, {"dimensions", writeVec3(s.room.size)}};
     json surf;
-    for (int k = 0; k < 6; ++k)
+    for (int k = 0; k < 6; ++k) {
+        if (const auto& def = s.materials[k]) {
+            const auto* builtin = materials::MaterialLibrary::builtin().find(def->id);
+            if (builtin && !def->userDefined) surf[ShoeboxRoom::kSurfaceNames[k]] = {{"material", def->id}};
+            else surf[ShoeboxRoom::kSurfaceNames[k]] = {{"material", json::parse(materials::materialToJson(*def))}};
+            continue;
+        }
         surf[ShoeboxRoom::kSurfaceNames[k]] = {{"name", s.room.surfaces[k].name},
                                                {"absorption", writeBands(s.room.surfaces[k].absorption)},
                                                {"scattering", writeBands(s.room.surfaces[k].scattering)}};
+    }
     j["surfaces"] = surf;
     j["medium"] = {{"type", toString(s.medium.type)}, {"temperatureC", s.medium.temperatureC},
                    {"pressureKPa", s.medium.pressurePa / 1000.0}, {"humidityPercent", s.medium.relativeHumidityPercent}};

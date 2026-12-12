@@ -14,11 +14,13 @@ std::vector<Arrival> computeImageSources(const ShoeboxRoom& room, const MediumPr
     const double c = medium.speedOfSound.value;
     const Vec3 L = room.size;
 
-    // Per-band specular amplitude factor of each surface: sqrt((1-alpha)(1-s)).
-    std::array<BandArray, 6> refl{};
-    for (int k = 0; k < 6; ++k)
-        for (std::size_t b = 0; b < kNumBands; ++b)
-            refl[k][b] = std::sqrt((1.0 - room.surfaces[k].absorption[b]) * (1.0 - room.surfaces[k].scattering[b]));
+    // Per-band specular amplitude factor of a surface at incidence cos(theta) = u:
+    // sqrt((1 - alpha(u)) (1 - s)). In a shoebox every reflection of one image path on the
+    // x walls has the same angle, cos = |img.x - rcv.x| / d (same for y and z).
+    auto refl = [&](int k, std::size_t b, double u) {
+        const auto& s = room.surfaces[k];
+        return std::sqrt(std::max(0.0, (1.0 - s.absorptionAt(b, u)) * (1.0 - s.scattering[b])));
+    };
 
     const int N = maxOrder; // |n| never exceeds the order
     for (int nx = -N; nx <= N; ++nx)
@@ -48,10 +50,15 @@ std::vector<Arrival> computeImageSources(const ShoeboxRoom& room, const MediumPr
         // Point-source spreading 1/d is not meaningful closer than a source's physical size:
         // the level is limited at 0.1 m (+20 dB re 1 m) so a microphone placed on the source cannot explode.
         const double dSpread = std::max(d, 0.1);
+        const double ux = std::abs(img.x - rcv.x) / d, uy = std::abs(img.y - rcv.y) / d, uz = std::abs(img.z - rcv.z) / d;
         for (std::size_t b = 0; b < kNumBands; ++b) {
             double g = medium.amplitudeFactor(b, d) / dSpread;
-            g *= std::pow(refl[0][b], hx0) * std::pow(refl[1][b], hx1) * std::pow(refl[2][b], hy0)
-               * std::pow(refl[3][b], hy1) * std::pow(refl[4][b], hz0) * std::pow(refl[5][b], hz1);
+            if (hx0) g *= std::pow(refl(0, b, ux), hx0);
+            if (hx1) g *= std::pow(refl(1, b, ux), hx1);
+            if (hy0) g *= std::pow(refl(2, b, uy), hy0);
+            if (hy1) g *= std::pow(refl(3, b, uy), hy1);
+            if (hz0) g *= std::pow(refl(4, b, uz), hz0);
+            if (hz1) g *= std::pow(refl(5, b, uz), hz1);
             a.amplitude[b] = g;
         }
         out.push_back(a);
