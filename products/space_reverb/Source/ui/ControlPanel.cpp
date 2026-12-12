@@ -66,7 +66,9 @@ ControlPanel::ControlPanel(SpaceReverbProcessor& p) : processor(p) {
     struct SectionDef { const char* title; std::vector<Def> rows; const char* note; };
     const SectionDef defs[] = {
         {"tab.room", {{pid::length, false}, {pid::width, false}, {pid::height, false}}, nullptr},
-        {"tab.materials", {{pid::walls, false}, {pid::floorMat, false}, {pid::ceiling, false}}, "help.materials.note"},
+        {"tab.materials", {{pid::walls, false}, {pid::wallFront, true}, {pid::wallBack, true}, {pid::wallLeft, true},
+                           {pid::wallRight, true}, {pid::floorMat, false}, {pid::ceiling, false},
+                           {pid::customThickness, true}, {pid::customFlow, true}, {pid::customGap, true}}, "help.materials.note"},
         {"tab.medium", {{pid::medium, false}, {pid::temperature, false}, {pid::humidity, true}, {pid::pressure, true}}, nullptr},
         {"tab.source", {{pid::srcX, false}, {pid::srcY, false}, {pid::srcZ, true}}, nullptr},
         {"tab.listener", {{pid::lisX, false}, {pid::lisY, false}, {pid::lisZ, true}, {pid::spacing, true}}, nullptr},
@@ -82,7 +84,9 @@ ControlPanel::ControlPanel(SpaceReverbProcessor& p) : processor(p) {
             auto row = std::make_unique<Row>();
             row->id = rd.id;
             row->advancedOnly = rd.adv;
-            row->name.setText(tr(rd.id), juce::dontSendNotification);
+            // Name from the translation table, otherwise the parameter's own (already Polish) name.
+            const auto translated = tr(rd.id);
+            row->name.setText(translated != juce::String(rd.id) ? translated : param->getName(80), juce::dontSendNotification);
             row->name.setFont(juce::FontOptions(13.0f, juce::Font::bold));
             row->help.setText(tr(("help." + juce::String(rd.id)).toRawUTF8()));
             row->name.setBorderSize({0, 0, 0, 0});
@@ -110,6 +114,8 @@ ControlPanel::ControlPanel(SpaceReverbProcessor& p) : processor(p) {
                     int decimals = 1;
                     juce::String unit;
                     if (id == pid::length || id == pid::width || id == pid::height || id == pid::spacing) { decimals = 2; unit = " m"; }
+                    else if (id == pid::customThickness || id == pid::customGap) { decimals = 0; unit = " mm"; }
+                    else if (id == pid::customFlow) unit = juce::String::fromUTF8(" kPa·s/m²");
                     else if (id == pid::temperature) unit = juce::String::fromUTF8(" °C");
                     else if (id == pid::humidity) { decimals = 0; unit = " %"; }
                     else if (id == pid::pressure) unit = " kPa";

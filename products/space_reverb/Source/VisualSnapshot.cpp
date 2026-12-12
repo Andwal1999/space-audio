@@ -11,6 +11,9 @@ VisualSnapshotPtr makeVisualSnapshot(const space::SceneDesc& scene, const space:
     s->draft = draft;
     s->silent = result.silent;
     s->scene = scene;
+    s->scene.room = result.room; // materials resolved for this medium (what the simulation used)
+    for (std::size_t k = 0; k < s->scene.room.surfaces.size(); ++k)  // show the Polish material name
+        if (scene.materials[k] && !scene.materials[k]->namePl.empty()) s->scene.room.surfaces[k].name = scene.materials[k]->namePl;
     s->medium = result.medium;
     s->lengthS = result.lengthS;
     s->elapsedS = result.elapsedS;

@@ -1,0 +1,59 @@
+{
+  "sampleRate": 48000,
+  "room": {
+    "type": "shoebox",
+    "dimensions": [
+      30.0,
+      14.0,
+      16.0
+    ]
+  },
+  "medium": {
+    "type": "air",
+    "temperatureC": 20,
+    "pressureKPa": 101.325,
+    "humidityPercent": 50
+  },
+  "source": {
+    "position": [
+      6.0,
+      7.2,
+      1.8
+    ]
+  },
+  "receivers": [
+    {
+      "name": "L",
+      "position": [
+        20.0,
+        7.2,
+        1.6
+      ]
+    },
+    {
+      "name": "R",
+      "position": [
+        20.0,
+        6.8,
+        1.6
+      ]
+    }
+  ],
+  "simulation": {
+    "imageSourceOrder": 3,
+    "rays": 40000,
+    "seed": 1
+  },
+  "name": "Kamienny kościół 30×14×16 m, bez ławek i okien (etap 3)",
+  "surfaces": {
+    "all": {
+      "material": "stone_limestone"
+    },
+    "floor": {
+      "material": "stone_marble"
+    },
+    "ceiling": {
+      "material": "plaster_lime"
+    }
+  }
+}
