@@ -39,6 +39,9 @@ jobs:
         run: ctest --test-dir build/windows-x64 -C Release --output-on-failure
       - name: Plugin smoke test
         run: '& "build/windows-x64/products/space_reverb/SpaceReverbSmokeTest_artefacts/Release/SpaceReverbSmokeTest.exe"'
+      - name: Editor screenshots (BASIC / ADVANCED / every panel / vacuum)
+        continue-on-error: true
+        run: '& "build/windows-x64/products/space_reverb/SpaceReverbEditorSnapshot_artefacts/Release/SpaceReverbEditorSnapshot.exe" screenshots'
       - name: pluginval (strictness 5)
         run: |
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
@@ -56,3 +59,4 @@ jobs:
             build/windows-x64/products/space_reverb/SpaceReverb_artefacts/Release/VST3/
             build/windows-x64/products/space_reverb/SpaceReverb_artefacts/Release/Standalone/
             build/windows-x64/tools/spacecli/Release/spacecli.exe
+            screenshots/

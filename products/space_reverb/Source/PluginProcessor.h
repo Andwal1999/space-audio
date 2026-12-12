@@ -1,10 +1,12 @@
 #pragma once
 #include "SimulationWorker.h"
+#include "VisualSnapshot.h"
 #include "space/render/Convolver.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <array>
 #include <atomic>
 #include <memory>
+#include <mutex>
 
 namespace spacereverb {
 
@@ -46,6 +48,13 @@ public:
     juce::String getEngineStatus() const { return worker.getStatus(); }
     int getDraftsDelivered() const { return worker.getDraftsDelivered(); }
     int getFullDelivered() const { return worker.getFullDelivered(); }
+    bool isSimulationBusy() const { return worker.isBusy(); }
+    juce::String getLastSimulationError() const { return worker.getLastError(); }
+
+    /** Worker thread: publish what the editor draws. Never called from or read by the audio thread. */
+    void publishVisualSnapshot(VisualSnapshotPtr s);
+    /** Message thread: the latest snapshot (may be null before the first simulation). */
+    VisualSnapshotPtr getVisualSnapshot() const;
 
     juce::AudioProcessorValueTreeState state;
 
@@ -53,6 +62,8 @@ private:
     void parameterChanged(const juce::String& id, float) override;
     void renderWet(space::render::ConvolverSet* set, const float* in, float* l, float* r, int n);
 
+    mutable std::mutex snapshotLock;   // worker <-> message thread only
+    VisualSnapshotPtr snapshot;
     SimulationWorker worker;
     std::atomic<double> currentRate{0.0};
 

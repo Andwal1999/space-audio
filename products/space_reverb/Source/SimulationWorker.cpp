@@ -1,6 +1,7 @@
 #include "SimulationWorker.h"
 #include "PluginProcessor.h"
 #include "SceneParameters.h"
+#include "VisualSnapshot.h"
 #include "space/acoustics/Analysis.h"
 #include "space/acoustics/Simulator.h"
 
@@ -20,6 +21,11 @@ juce::String SimulationWorker::getStatus() const {
     return status;
 }
 
+juce::String SimulationWorker::getLastError() const {
+    const juce::ScopedLock sl(statusLock);
+    return lastError;
+}
+
 void SimulationWorker::setStatus(const juce::String& s) {
     const juce::ScopedLock sl(statusLock);
     status = s;
@@ -31,11 +37,13 @@ void SimulationWorker::run() {
         wait(20);
         if (!dirty || processor.getCurrentSampleRate() <= 0.0) continue;
         if (juce::Time::currentTimeMillis() - lastChangeMs.load() < 40) continue;
+        busy = true;
         dirty = false;
 
         const bool full = juce::roundToInt(processor.state.getRawParameterValue(pid::quality)->load()) == 1;
         simulateOnce(true);
         if (full && !dirty && !threadShouldExit()) simulateOnce(false);
+        busy = false;
     }
 }
 
@@ -55,6 +63,12 @@ void SimulationWorker::simulateOnce(bool draft) {
         }
         processor.submitConvolvers(std::move(set));
         ++(draft ? drafts : fulls);
+        // Data for the editor (drawn on the message thread; the audio thread never sees it).
+        processor.publishVisualSnapshot(makeVisualSnapshot(scene, result, draft, ++sequence));
+        {
+            const juce::ScopedLock sl(statusLock);
+            lastError.clear();
+        }
 
         juce::String s;
         if (result.silent) {
@@ -75,6 +89,8 @@ void SimulationWorker::simulateOnce(bool draft) {
         setStatus(s);
     } catch (const std::exception& e) {
         setStatus(juce::String("Simulation error: ") + e.what());
+        const juce::ScopedLock sl(statusLock);
+        lastError = juce::String::fromUTF8(e.what());
     }
 }
 
