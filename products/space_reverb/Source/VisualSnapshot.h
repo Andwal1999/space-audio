@@ -36,8 +36,9 @@ struct VisualSnapshot {
     std::vector<float> edcDb;
     std::array<space::DecayParameters, space::kNumBands> decay{};
 
-    /** Analytic rigid-wall room modes up to ~ the Schroeder frequency (shown as information only). */
+    /** Room modes rendered by the wave model, up to the crossover frequency (empty without the wave model). */
     std::vector<space::RoomMode> modes;
+    double crossoverHz = 0;
     double schroederHz = 0;
 };
 

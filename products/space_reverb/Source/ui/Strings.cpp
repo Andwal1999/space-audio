@@ -212,7 +212,7 @@ const Entry kTable[] = {
     {"resp.vacuum", "Vacuum: the simulated path is silent (no impulse response).", "Próżnia: symulowana ścieżka jest cicha (brak odpowiedzi impulsowej)."},
     {"resp.bands", "Decay times per band, computed from the model", "Czasy zaniku w pasmach, obliczone z modelu"},
     {"resp.band", "Band [Hz]", "Pasmo [Hz]"},
-    {"resp.modes", "Room modes (rigid walls, analytic; not yet used in the audio):", "Mody sali (sztywne ściany, analitycznie; jeszcze nie wpływają na dźwięk):"},
+    {"resp.modes", "Room modes in the sound (wave model below %1 Hz):", "Mody sali w dźwięku (model falowy poniżej %1 Hz):"},
     {"resp.schroeder", "Schroeder frequency ≈ %1 Hz", "Częstotliwość Schroedera ≈ %1 Hz"},
 };
 

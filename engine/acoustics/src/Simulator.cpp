@@ -134,8 +134,7 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         else if (traceLength >= kMaxIrLengthS)
             res.warnings.push_back("The decay is longer than the 15 s impulse-response limit; the tail is cut at 15 s.");
     }
-    res.lengthS = length;
-    const auto n = static_cast<std::size_t>(std::ceil(length * fs));
+    const auto nGeo = static_cast<std::size_t>(std::ceil(length * fs));
 
     // Receivers are independent: render them in parallel.
     res.receivers.resize(scene.receivers.size());
@@ -144,18 +143,77 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         ReceiverResult& rr = res.receivers[i];
         rr.name = r.name;
         rr.arrivals = computeImageSources(scene.room, res.medium, scene.source.position, r.position, sim.imageSourceOrder);
-        rr.early = renderArrivals(rr.arrivals, fs, n);
+        rr.early = renderArrivals(rr.arrivals, fs, nGeo);
         rr.histogram = histograms[i];
         // Different seed per receiver: spaced microphones see decorrelated diffuse fields.
-        rr.late = synthesizeLate(rr.histogram, fs, n, scene.room.volume(), res.medium.speedOfSound.value,
+        rr.late = synthesizeLate(rr.histogram, fs, nGeo, scene.room.volume(), res.medium.speedOfSound.value,
                                  sim.seed * 7919u + i);
-        rr.ir.resize(n);
-        for (std::size_t k = 0; k < n; ++k) rr.ir[k] = rr.early[k] + rr.late[k];
     };
     std::vector<std::future<void>> jobs;
     for (std::size_t i = 1; i < scene.receivers.size(); ++i) jobs.push_back(std::async(std::launch::async, renderReceiver, i));
     renderReceiver(0);
     for (auto& j : jobs) j.get();
+
+    std::size_t n = nGeo;
+    if (sim.waveModel) {
+        // Hybrid model (stage 5, docs/adr/0006): room modes below the crossover, geometric model above.
+        // Amplitude-complementary zero-phase crossover: modal * low + geometric * high.
+        const Crossover xo{sim.crossoverHz > 0.0 ? sim.crossoverHz : automaticCrossoverHz(scene.room, res.medium), 0.5};
+        res.crossoverHz = xo.frequencyHz;
+        const double c = res.medium.speedOfSound.value;
+        // Low-frequency modes can ring longer than the geometric tail (e.g. axial modes between hard walls):
+        // render them over their own decay and cut where the whole response has decayed by 60 dB.
+        std::size_t nModal = nGeo;
+        if (automaticLength) {
+            double slowest = 0.0;
+            for (const auto& m : dampedShoeboxModes(scene.room, res.medium, xo.lowPassEdgeHz())) slowest = std::max(slowest, m.t60S());
+            const double lm = std::clamp(1.1 * slowest + 0.05, length, kMaxIrLengthS);
+            nModal = std::max(nGeo, static_cast<std::size_t>(std::ceil(lm * fs)));
+        }
+        res.maxModeHz = chooseMaxModeHz(scene.room, c, xo, fs, nModal, scene.receivers.size());
+        res.modes = dampedShoeboxModes(scene.room, res.medium, res.maxModeHz);
+        std::vector<Vec3> positions;
+        for (const auto& r : scene.receivers) positions.push_back(r.position);
+        auto modal = renderModalLowpass(res.modes, scene.room, res.medium, scene.source.position, positions, fs, nModal, xo,
+                                        sim.threads);
+        for (std::size_t i = 0; i < res.receivers.size(); ++i) {
+            auto& rr = res.receivers[i];
+            rr.early = highPass(rr.early, fs, xo);
+            rr.late = highPass(rr.late, fs, xo);
+            rr.modal = std::move(modal[i]);
+        }
+        if (automaticLength && nModal > nGeo) {
+            // Cut 50 ms after the point where the energy still to come is 60 dB below the total (worst receiver).
+            std::size_t cut = nGeo;
+            for (const auto& rr : res.receivers) {
+                double total = 0.0;
+                for (std::size_t k = 0; k < nGeo; ++k) total += rr.early[k] * rr.early[k] + rr.late[k] * rr.late[k];
+                for (double v : rr.modal) total += v * v;
+                const double threshold = total * 1e-6;
+                double remaining = 0.0;
+                std::size_t k = nModal;
+                while (k > nGeo) {
+                    const double v = rr.modal[k - 1];
+                    if (remaining + v * v > threshold) break;
+                    remaining += v * v;
+                    --k;
+                }
+                cut = std::max(cut, k);
+            }
+            n = std::min(nModal, cut + static_cast<std::size_t>(0.05 * fs));
+            if (n > nGeo && n >= static_cast<std::size_t>(kMaxIrLengthS * fs) - 1)
+                res.warnings.push_back("The decay is longer than the 15 s impulse-response limit; the tail is cut at 15 s.");
+        }
+        for (auto& rr : res.receivers) rr.modal.resize(n, 0.0);
+    }
+
+    res.lengthS = static_cast<double>(n) / fs;
+    for (auto& rr : res.receivers) {
+        rr.early.resize(n, 0.0);
+        rr.late.resize(n, 0.0);
+        rr.ir.resize(n);
+        for (std::size_t k = 0; k < n; ++k) rr.ir[k] = rr.early[k] + rr.late[k] + (rr.modal.empty() ? 0.0 : rr.modal[k]);
+    }
 
     res.elapsedS = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     return res;

@@ -134,6 +134,10 @@ SceneDesc sceneFromJson(const std::string& text) {
         sim.histogramBinS = m.value("histogramBinS", sim.histogramBinS);
         sim.seed = m.value("seed", sim.seed);
         sim.threads = m.value("threads", sim.threads);
+        sim.waveModel = m.value("waveModel", sim.waveModel);
+        sim.crossoverHz = m.value("crossoverHz", sim.crossoverHz);
+        if (sim.crossoverHz != 0.0 && (sim.crossoverHz < 20.0 || sim.crossoverHz > 1000.0))
+            throw std::runtime_error("crossoverHz must be 0 (automatic) or 20..1000 Hz");
         if (sim.imageSourceOrder < 0 || sim.imageSourceOrder > 30) throw std::runtime_error("imageSourceOrder must be 0..30");
         if (sim.rayCount < 0) throw std::runtime_error("rays must be >= 0");
     }
@@ -172,7 +176,8 @@ std::string sceneToJson(const SceneDesc& s) {
     const auto& sim = s.simulation;
     j["simulation"] = {{"imageSourceOrder", sim.imageSourceOrder}, {"rays", sim.rayCount}, {"maxTimeS", sim.maxTimeS},
                        {"receiverRadiusM", sim.receiverRadiusM}, {"histogramBinS", sim.histogramBinS},
-                       {"seed", sim.seed}, {"threads", sim.threads}};
+                       {"seed", sim.seed}, {"threads", sim.threads},
+                       {"waveModel", sim.waveModel}, {"crossoverHz", sim.crossoverHz}};
     return j.dump(2);
 }
 
