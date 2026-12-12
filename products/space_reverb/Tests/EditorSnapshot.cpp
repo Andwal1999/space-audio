@@ -5,6 +5,7 @@
 #include "../Source/SceneParameters.h"
 #include "space/materials/MaterialLibrary.h"
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <algorithm>
 #include <cstdio>
 
 using namespace spacereverb;
@@ -38,6 +39,22 @@ static bool clickButton(juce::Component& root, const juce::String& text) {
         if (clickButton(*c, text)) return true;
     }
     return false;
+}
+
+static void collectButtons(juce::Component& root, const juce::String& text, std::vector<juce::TextButton*>& out) {
+    for (auto* c : root.getChildren()) {
+        if (auto* b = dynamic_cast<juce::TextButton*>(c); b && b->getButtonText() == text) out.push_back(b);
+        collectButtons(*c, text, out);
+    }
+}
+
+/** The side-panel tab "KREATYWNY" comes after the mode button of the same name. */
+static bool clickLastButton(juce::Component& root, const juce::String& text) {
+    std::vector<juce::TextButton*> found;
+    collectButtons(root, text, found);
+    if (found.empty()) return false;
+    found.back()->triggerClick();
+    return true;
 }
 
 int main(int argc, char** argv) {
@@ -121,6 +138,21 @@ int main(int argc, char** argv) {
             std::printf("%s: V = %.1f m3, %zu arrivals, %d warnings\n", sh.file, s->volume, s->arrivals.size(), static_cast<int>(s->warnings.size()));
         ok = save(*ed, dir.getChildFile(juce::String(sh.file) + ".png")) && ok;
     }
+
+    // Presets and CREATIVE mode: a built-in creative preset, the CREATIVE tab, then PHYSICAL mode
+    // with the creative tab still open (controls dimmed, explanation shown).
+    setParam(proc, pid::medium, 0.0f);
+    {
+        const auto& lib = proc.getPresets().builtins();
+        const auto it = std::find_if(lib.begin(), lib.end(), [](const Preset& pr) { return pr.name == juce::String::fromUTF8("Gigantyczna kamienna komora"); });
+        if (it != lib.end()) proc.getPresets().apply(*it); else ok = false;
+    }
+    if (!clickLastButton(*ed, juce::String::fromUTF8("KREATYWNY"))) ok = false;
+    pump(proc, 30000);
+    ok = save(*ed, dir.getChildFile("editor_creative.png")) && ok;
+    setParam(proc, pid::mode, 0.0f);
+    pump(proc, 30000);
+    ok = save(*ed, dir.getChildFile("editor_creative_in_physical_mode.png")) && ok;
 
     ed.reset();
     proc.releaseResources();

@@ -37,6 +37,7 @@ private:
     juce::Component content;
     int current = 0;
     bool advanced = false;
+    bool creativeMode = false;
     int lastShape = -1;
     VisualSnapshotPtr snapshot;
 };

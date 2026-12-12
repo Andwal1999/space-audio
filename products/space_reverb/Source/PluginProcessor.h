@@ -1,4 +1,5 @@
 #pragma once
+#include "Presets.h"
 #include "SimulationWorker.h"
 #include "VisualSnapshot.h"
 #include "space/render/Convolver.h"
@@ -66,7 +67,11 @@ public:
 
     juce::AudioProcessorValueTreeState state;
 
+    /** Message thread: built-in and user presets. */
+    PresetManager& getPresets() { return presets; }
+
 private:
+    PresetManager presets{state};
     void parameterChanged(const juce::String& id, float) override;
     void renderWet(space::render::ConvolverSet* set, const float* in, float* l, float* r, int n);
 

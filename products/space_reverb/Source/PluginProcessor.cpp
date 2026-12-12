@@ -68,7 +68,11 @@ void SpaceReverbProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     readyForNext = previous == nullptr && incoming == nullptr;
 }
 
-void SpaceReverbProcessor::parameterChanged(const juce::String&, float) { worker.markDirty(); }
+void SpaceReverbProcessor::parameterChanged(const juce::String& id, float) {
+    // In PHYSICAL mode the creative values are not used: changing them must not restart the simulation.
+    if (creativeParameterIds().contains(id) && !isCreativeMode(state)) return;
+    worker.markDirty();
+}
 
 void SpaceReverbProcessor::submitConvolvers(std::unique_ptr<space::render::ConvolverSet> set) {
     freeRetiredSets();
