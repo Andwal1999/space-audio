@@ -43,8 +43,13 @@ th, td { border:1px solid var(--line); padding:7px 10px; text-align:left; vertic
 th { background:#1d2430; }
 img { max-width:100%; border:1px solid var(--line); border-radius:6px; margin:12px 0; }
 blockquote { margin:16px 0; padding:10px 16px; border-left:4px solid var(--warn); background:#231d12; color:#f1dcc0; }
-@media print { nav { display:none; } body { background:#fff; color:#000; } main { max-width:none; }
-  th { background:#eee; } blockquote { background:#fff6e5; color:#000; } h2 { color:#000; } }
+@media print { @page { size:A4; margin:16mm 14mm; }
+  nav { display:none; } body { background:#fff; color:#000; font-size:11pt; } main { max-width:none; padding:0; }
+  header { background:#fff; border:none; padding:0 0 12px; } header p { color:#444; }
+  main h1 { break-before:page; border-top:none; margin-top:0; } main h1:first-child { break-before:auto; }
+  h1, h2 { break-after:avoid; } img, tr, blockquote { break-inside:avoid; }
+  th { background:#eee; } th, td { border-color:#999; } code { background:#eee; } a { color:#000; }
+  blockquote { background:#fff6e5; color:#000; } h2 { color:#000; } img { border-color:#999; } }
 @media (max-width: 900px) { nav { display:none; } main { padding:16px; } }
 """
 

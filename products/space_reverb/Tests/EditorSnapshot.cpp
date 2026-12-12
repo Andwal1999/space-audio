@@ -7,6 +7,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <algorithm>
 #include <cstdio>
+#include <functional>
 
 using namespace spacereverb;
 
@@ -57,6 +58,40 @@ static bool clickLastButton(juce::Component& root, const juce::String& text) {
     return true;
 }
 
+// Prints the preset menu tree and checks the two main groups (Instrumenty, Pomieszczenia) with category submenus.
+static void dumpMenu(const juce::PopupMenu& m, int depth, int& items) {
+    for (juce::PopupMenu::MenuItemIterator it(m); it.next();) {
+        const auto& item = it.getItem();
+        if (item.subMenu != nullptr) {
+            std::printf("%*s[%s]\n", depth * 2, "", item.text.toRawUTF8());
+            dumpMenu(*item.subMenu, depth + 1, items);
+        } else if (item.itemID != 0) {
+            ++items;
+        }
+    }
+}
+
+static bool checkPresetMenu(juce::Component& root) {
+    juce::ComboBox* box = nullptr;
+    std::function<void(juce::Component&)> find = [&](juce::Component& c) {
+        if (box == nullptr) if (auto* b = dynamic_cast<juce::ComboBox*>(&c); b != nullptr && b->getNumItems() > 50) box = b;
+        for (auto* ch : c.getChildren()) find(*ch);
+    };
+    find(root);
+    if (box == nullptr) { std::printf("FAILED: preset combo not found\n"); return false; }
+    int items = 0;
+    dumpMenu(*box->getRootMenu(), 0, items);
+    juce::StringArray top;
+    for (juce::PopupMenu::MenuItemIterator it(*box->getRootMenu()); it.next();)
+        if (it.getItem().subMenu != nullptr) top.add(it.getItem().text);
+    bool ok = top.size() >= 2 && top[0] == juce::String::fromUTF8("Instrumenty") && top[1] == "Pomieszczenia";
+    // An item inside a nested submenu must still be selectable by id.
+    box->setSelectedId(1, juce::dontSendNotification);
+    ok = ok && box->getText().isNotEmpty() && items >= 80;
+    std::printf("preset menu: %d presets, groups: %s -> %s\n", items, top.joinIntoString(", ").toRawUTF8(), ok ? "OK" : "FAILED");
+    return ok;
+}
+
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::File dir(argc > 1 ? juce::File::getCurrentWorkingDirectory().getChildFile(argv[1])
@@ -73,6 +108,7 @@ int main(int argc, char** argv) {
     std::unique_ptr<juce::AudioProcessorEditor> ed(proc.createEditor());
     pump(proc, 2000);
     bool ok = save(*ed, dir.getChildFile("editor_basic.png"));
+    ok = checkPresetMenu(*ed) && ok;
 
     clickButton(*ed, "ZAAWANSOWANY");
     setParam(proc, pid::length, 24.0f);
