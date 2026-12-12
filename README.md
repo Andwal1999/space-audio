@@ -15,6 +15,13 @@ Pełna architektura: [docs/architecture.md](docs/architecture.md). Raporty: [eta
 | 3 | Biblioteka materiałów (dane z literatury, kąt padania, zależność od ośrodka, materiały własne) | gotowe |
 | 4–10 | Gazy, model hybrydowy, geometrie 3D, GUI, VST3, testy | planowane |
 
+## Instalator i instrukcja
+
+- Instalator Windows (VST3 + Standalone + biblioteka + instrukcja, po polsku) buduje CI: artefakt `SPACE-REVERB-instalator`,
+  a dla tagów `v*` także GitHub Release. Skrypt: [installer/space_reverb.iss](installer/space_reverb.iss).
+- Instrukcja użytkownika (źródła po polsku): [docs/instrukcja/](docs/instrukcja/).
+- Dokumentacja dla programistów (struktura, budowanie, dodawanie parametrów, wydania): [docs/dla-programistow.md](docs/dla-programistow.md).
+
 ## Budowanie (Linux)
 
 ```
