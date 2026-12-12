@@ -25,17 +25,23 @@ public:
     /** Number of draft / full-quality IR sets delivered so far (for tests and diagnostics). */
     int getDraftsDelivered() const { return drafts.load(); }
     int getFullDelivered() const { return fulls.load(); }
+    /** True while a simulation is running or a parameter change is waiting to be simulated. */
+    bool isBusy() const { return busy.load() || dirty.load(); }
+    /** Last simulation error (empty when the last run succeeded). */
+    juce::String getLastError() const;
 
 private:
     void simulateOnce(bool draft);
     void setStatus(const juce::String& s);
 
     SpaceReverbProcessor& processor;
-    std::atomic<bool> dirty{true};
+    std::atomic<bool> dirty{true}, busy{false};
+    std::atomic<int> sequence{0};
     std::atomic<int> drafts{0}, fulls{0};
     std::atomic<juce::int64> lastChangeMs{0};
     mutable juce::CriticalSection statusLock;
     juce::String status{"Starting..."};
+    juce::String lastError;
 };
 
 } // namespace spacereverb

@@ -1,0 +1,235 @@
+#include "Strings.h"
+#include <atomic>
+#include <cmath>
+#include <cstring>
+
+namespace spacereverb::i18n {
+
+namespace {
+struct Entry { const char* key; const char* en; const char* pl; };
+
+// Source files are UTF-8 (MSVC builds with /utf-8). Keep every user-visible text here.
+const Entry kTable[] = {
+    // ---- product, header, modes
+    {"title", "SPACE REVERB", "SPACE REVERB"},
+    {"subtitle", "physical acoustic simulation", "fizyczna symulacja akustyczna"},
+    {"basic", "BASIC", "PODSTAWOWY"},
+    {"advanced", "ADVANCED", "ZAAWANSOWANY"},
+    {"basic.tip", "Only the most important controls.", "Tylko najważniejsze ustawienia."},
+    {"advanced.tip", "All controls, per-band decay times and room modes.", "Wszystkie ustawienia, czasy pogłosu w pasmach i mody pomieszczenia."},
+
+    // ---- panels
+    {"tab.room", "ROOM", "POMIESZCZENIE"},
+    {"tab.materials", "MATERIALS", "MATERIAŁY"},
+    {"tab.medium", "MEDIUM", "OŚRODEK"},
+    {"tab.source", "SOURCE", "ŹRÓDŁO"},
+    {"tab.listener", "LISTENER", "SŁUCHACZ"},
+    {"tab.mix", "MIX", "MIKS"},
+
+    // ---- parameter names (also used as DAW parameter names)
+    {"room_length", "Length", "Długość"},
+    {"room_width", "Width", "Szerokość"},
+    {"room_height", "Height", "Wysokość"},
+    {"walls_material", "Walls", "Ściany"},
+    {"floor_material", "Floor", "Podłoga"},
+    {"ceiling_material", "Ceiling", "Sufit"},
+    {"medium", "Medium", "Ośrodek"},
+    {"temperature", "Temperature", "Temperatura"},
+    {"humidity", "Humidity", "Wilgotność"},
+    {"pressure", "Pressure", "Ciśnienie"},
+    {"source_x", "Source X (along length)", "Źródło X (wzdłuż długości)"},
+    {"source_y", "Source Y (along width)", "Źródło Y (wzdłuż szerokości)"},
+    {"source_z", "Source Z (height)", "Źródło Z (wysokość)"},
+    {"listener_x", "Listener X (along length)", "Słuchacz X (wzdłuż długości)"},
+    {"listener_y", "Listener Y (along width)", "Słuchacz Y (wzdłuż szerokości)"},
+    {"listener_z", "Listener Z (height)", "Słuchacz Z (wysokość)"},
+    {"mic_spacing", "Mic spacing (AB)", "Rozstaw mikrofonów (AB)"},
+    {"dry_level", "Dry", "Dry (sygnał oryginalny)"},
+    {"wet_level", "Wet", "Wet (pogłos)"},
+    {"quality", "Simulation quality", "Jakość symulacji"},
+
+    // ---- parameter help: what each control does physically
+    {"help.room_length",
+     "Room length (X axis). With width and height it sets the volume, the arrival times of reflections and the room mode frequencies. A bigger room gives later reflections and usually a longer reverb.",
+     "Długość sali (oś X). Razem z szerokością i wysokością wyznacza kubaturę, czasy dojścia odbić i częstotliwości modów. Większa sala to późniejsze odbicia i zwykle dłuższy pogłos."},
+    {"help.room_width",
+     "Room width (Y axis), the direction in which the left and right microphones are spaced. Narrow rooms give early side reflections.",
+     "Szerokość sali (oś Y), czyli kierunek, w którym rozstawione są lewy i prawy mikrofon. Wąska sala daje wczesne odbicia boczne."},
+    {"help.room_height",
+     "Floor to ceiling distance (Z axis). A low ceiling gives an early, strong ceiling reflection.",
+     "Odległość podłoga–sufit (oś Z). Niski sufit daje wczesne, mocne odbicie od sufitu."},
+    {"help.floor_material", "Material of the floor, with its own absorption and scattering per band.",
+     "Materiał podłogi, z własnym pochłanianiem i rozpraszaniem w każdym paśmie."},
+    {"help.ceiling_material", "Material of the ceiling, with its own absorption and scattering per band.",
+     "Materiał sufitu, z własnym pochłanianiem i rozpraszaniem w każdym paśmie."},
+    {"help.materials.note",
+     "Absorption and scattering come from the documented material library (literature data); the custom absorber is computed with the Miki model.",
+     "Pochłanianie i rozpraszanie pochodzą z udokumentowanej biblioteki materiałów (dane z literatury); własny absorber jest liczony modelem Mikiego."},
+    {"help.walls_material",
+     "Material of all four side walls: how much energy they absorb in each band (63 Hz to 16 kHz) and how much they scatter. Harder walls give a longer, brighter reverb. Each wall can be overridden in ADVANCED.",
+     "Materiał wszystkich czterech ścian: ile energii pochłaniają w każdym paśmie (od 63 Hz do 16 kHz) i jak mocno rozpraszają odbicia. Twardsze ściany dają dłuższy i jaśniejszy pogłos. W trybie ZAAWANSOWANY każdą ścianę można ustawić osobno."},
+    {"help.wall_front_material", "Wall behind the source (x = 0). \"Same as Walls\" uses the material chosen above.",
+     "Ściana za źródłem (x = 0). „Jak Ściany” oznacza materiał wybrany wyżej."},
+    {"help.wall_back_material", "Wall behind the listener (x = length).", "Ściana za słuchaczem (x = długość)."},
+    {"help.wall_left_material", "Wall on the left microphone side.", "Ściana po stronie lewego mikrofonu."},
+    {"help.wall_right_material", "Wall on the right microphone side.", "Ściana po stronie prawego mikrofonu."},
+    {"help.custom_absorber_thickness",
+     "Thickness of the porous layer of the custom absorber (choose \"Custom porous absorber\" as a surface material). Thicker layers absorb lower frequencies.",
+     "Grubość warstwy porowatej własnego absorbera (wybierz go jako materiał powierzchni). Grubsza warstwa pochłania niższe częstotliwości."},
+    {"help.custom_absorber_flow_resistivity",
+     "Airflow resistivity of the porous material: low = open, light wool; high = dense felt. Medium values usually absorb best.",
+     "Opór przepływu powietrza przez materiał: mały to lekka, otwarta wełna, duży to gęsty filc. Zwykle najlepiej pochłaniają wartości średnie."},
+    {"help.custom_absorber_air_gap",
+     "Air gap behind the porous layer. A gap moves absorption towards lower frequencies without a thicker layer.",
+     "Szczelina powietrzna za warstwą porowatą. Przesuwa pochłanianie w stronę niskich częstotliwości bez pogrubiania warstwy."},
+    {"help.medium",
+     "The gas that fills the room. Air: speed of sound and absorption follow ISO 9613-1. Vacuum: sound does not propagate, so there are no reflections and no reverb.",
+     "Gaz wypełniający salę. Powietrze: prędkość dźwięku i pochłanianie liczone według normy ISO 9613-1. Próżnia: dźwięk się nie rozchodzi, więc nie ma odbić ani pogłosu."},
+    {"help.temperature",
+     "Gas temperature. It changes the speed of sound (about 343 m/s at 20 °C), and with it the reflection times and the room modes, as well as the absorption of high frequencies in air.",
+     "Temperatura gazu. Zmienia prędkość dźwięku (około 343 m/s przy 20 °C), a przez nią czasy odbić i mody sali, oraz pochłanianie wysokich tonów w powietrzu."},
+    {"help.humidity",
+     "Relative humidity (air only). It mainly changes the absorption of high frequencies: dry air damps the highs more.",
+     "Wilgotność względna (tylko powietrze). Zmienia głównie pochłanianie wysokich częstotliwości: suche powietrze tłumi wysokie tony mocniej."},
+    {"help.pressure",
+     "Gas pressure. It changes the density, the acoustic impedance and the air absorption. In an ideal gas the speed of sound barely depends on pressure. 101.3 kPa is sea level.",
+     "Ciśnienie gazu. Zmienia gęstość, impedancję akustyczną i pochłanianie w powietrzu. W gazie doskonałym prędkość dźwięku prawie nie zależy od ciśnienia. 101,3 kPa to poziom morza."},
+    {"help.source_x", "Source position along the room length, as a share of the length. You can also drag the source in the 3D view.",
+     "Położenie źródła wzdłuż długości sali, jako procent długości. Źródło można też przeciągać w widoku 3D."},
+    {"help.source_y", "Source position along the room width, as a share of the width.",
+     "Położenie źródła wzdłuż szerokości sali, jako procent szerokości."},
+    {"help.source_z", "Source height above the floor, as a share of the room height. In the 3D view: Shift + drag.",
+     "Wysokość źródła nad podłogą, jako procent wysokości sali. W widoku 3D: Shift + przeciąganie."},
+    {"help.listener_x", "Position of the microphone pair along the room length. You can also drag it in the 3D view.",
+     "Położenie pary mikrofonów wzdłuż długości sali. Można ją też przeciągać w widoku 3D."},
+    {"help.listener_y", "Position of the microphone pair along the room width.",
+     "Położenie pary mikrofonów wzdłuż szerokości sali."},
+    {"help.listener_z", "Microphone height above the floor. In the 3D view: Shift + drag.",
+     "Wysokość mikrofonów nad podłogą. W widoku 3D: Shift + przeciąganie."},
+    {"help.mic_spacing",
+     "Distance between the left and right omnidirectional microphones (AB pair, along the width). 0 m gives mono; a wider spacing gives a wider stereo image.",
+     "Odległość między lewym i prawym mikrofonem dookólnym (para AB, wzdłuż szerokości). 0 m daje mono, większy rozstaw daje szerszą stereofonię."},
+    {"help.dry_level", "Level of the original signal. It is outside the simulation, so it stays audible in vacuum.",
+     "Poziom sygnału oryginalnego. Jest poza symulacją, więc słychać go także w próżni."},
+    {"help.wet_level", "Level of the simulated room: reflections and reverb.",
+     "Poziom symulowanej sali: odbić i pogłosu."},
+    {"help.quality",
+     "Draft: quick preview (4,000 rays, reflections up to order 2). Full: after the draft, the accurate version is computed (30,000 rays, reflections up to order 3).",
+     "Szkic: szybki podgląd (4000 promieni, odbicia do 2. rzędu). Pełna: po szkicu liczona jest dokładna wersja (30 000 promieni, odbicia do 3. rzędu)."},
+
+    {"medium.computed", "Computed by the engine for this state:", "Obliczone przez silnik dla tego stanu:"},
+    {"medium.attenuation", "Absorption in the gas at 1k / 4k / 16k Hz:", "Pochłanianie w gazie przy 1k / 4k / 16k Hz:"},
+
+    // ---- choice values
+    {"Air", "Air", "Powietrze"},
+    {"Vacuum", "Vacuum", "Próżnia"},
+    {"Draft", "Draft", "Szkic"},
+    {"Full", "Full", "Pełna"},
+    {"Treated plaster (illustrative)", "Treated plaster (illustrative)", "Tynk akustyczny (przykładowy)"},
+    {"Wooden floor (illustrative)", "Wooden floor (illustrative)", "Podłoga drewniana (przykładowa)"},
+    {"Acoustic ceiling (illustrative)", "Acoustic ceiling (illustrative)", "Sufit akustyczny (przykładowy)"},
+    {"Wood panelling (illustrative)", "Wood panelling (illustrative)", "Boazeria drewniana (przykładowa)"},
+    {"Audience seating (illustrative)", "Audience seating (illustrative)", "Widownia z fotelami (przykładowa)"},
+    {"Rough stone (illustrative)", "Rough stone (illustrative)", "Surowy kamień (przykładowy)"},
+
+    // ---- status line
+    {"status.starting", "Starting the simulation...", "Uruchamianie symulacji..."},
+    {"status.computing", "Computing...", "Obliczanie..."},
+    {"status.draft", "Draft ready, computing full quality...", "Szkic gotowy, trwa obliczanie pełnej jakości..."},
+    {"status.draftOnly", "Draft quality", "Jakość: szkic"},
+    {"status.full", "Full quality", "Jakość: pełna"},
+    {"status.error", "Simulation error: %1", "Błąd symulacji: %1"},
+    {"status.vacuum", "VACUUM: no acoustic propagation", "PRÓŻNIA: brak propagacji akustycznej"},
+    {"status.summary", "V = %1 m³  ·  c = %2 m/s  ·  T30 (1 kHz) = %3 s  ·  computed in %4 ms",
+     "V = %1 m³  ·  c = %2 m/s  ·  T30 (1 kHz) = %3 s  ·  obliczono w %4 ms"},
+    {"status.warning", "Note: %1", "Uwaga: %1"},
+
+    // ---- engine notes (exact English text from the engine)
+    {"Vacuum: sound does not propagate as an acoustic wave. The simulated path is silent.",
+     "Vacuum: sound does not propagate as an acoustic wave. The simulated path is silent.",
+     "Próżnia: dźwięk nie rozchodzi się jako fala akustyczna. Symulowana ścieżka jest cicha."},
+    {"Invalid medium state (non-positive temperature/pressure or humidity outside 0..100 %).",
+     "Invalid medium state (non-positive temperature/pressure or humidity outside 0..100 %).",
+     "Niepoprawny stan ośrodka (temperatura lub ciśnienie niedodatnie albo wilgotność poza 0..100 %)."},
+    {"Temperature outside ISO 9613-1 range (-20..50 C): air absorption is extrapolated.",
+     "Temperature outside ISO 9613-1 range (-20..50 C): air absorption is extrapolated.",
+     "Temperatura poza zakresem ISO 9613-1 (-20..50 °C): pochłanianie w powietrzu jest ekstrapolowane."},
+    {"Relative humidity outside ISO 9613-1 range (10..100 %): air absorption is extrapolated.",
+     "Relative humidity outside ISO 9613-1 range (10..100 %): air absorption is extrapolated.",
+     "Wilgotność poza zakresem ISO 9613-1 (10..100 %): pochłanianie w powietrzu jest ekstrapolowane."},
+    {"Pressure outside 50..200 kPa: values are extrapolated.", "Pressure outside 50..200 kPa: values are extrapolated.",
+     "Ciśnienie poza zakresem 50..200 kPa: wartości są ekstrapolowane."},
+    {"16 kHz band is above the 10 kHz limit of ISO 9613-1: its air absorption is extrapolated.",
+     "16 kHz band is above the 10 kHz limit of ISO 9613-1: its air absorption is extrapolated.",
+     "Pasmo 16 kHz leży powyżej granicy 10 kHz normy ISO 9613-1: pochłanianie w nim jest ekstrapolowane."},
+    {"Receiver 'L' is closer to a wall than the detector radius; late energy near it is less accurate.",
+     "Receiver 'L' is closer to a wall than the detector radius; late energy near it is less accurate.",
+     "Mikrofon L jest bliżej ściany niż promień detektora: późny pogłos w tym miejscu jest mniej dokładny."},
+    {"Receiver 'R' is closer to a wall than the detector radius; late energy near it is less accurate.",
+     "Receiver 'R' is closer to a wall than the detector radius; late energy near it is less accurate.",
+     "Mikrofon P jest bliżej ściany niż promień detektora: późny pogłos w tym miejscu jest mniej dokładny."},
+    {"status.notes", "%1 note(s), hover for details", "uwagi: %1 (najedź, aby zobaczyć)"},
+
+    // ---- 3D view
+    {"view.hint", "Drag source / mic: move  ·  Shift + drag: height  ·  drag background: rotate  ·  wheel: zoom  ·  double-click: reset view",
+     "Przeciągnij źródło / mikrofon: przesuń  ·  Shift + przeciągnij: wysokość  ·  przeciągnij tło: obrót  ·  kółko: zoom  ·  dwuklik: reset widoku"},
+    {"view.source", "Source", "Źródło"},
+    {"view.listener", "Listener (L / R mic)", "Słuchacz (mikrofony L / P)"},
+    {"view.paths", "Specular reflections (image sources), order:", "Odbicia lustrzane (źródła pozorne), rząd:"},
+    {"view.order.tip", "Show specular reflections up to order %1 (colour = order).", "Pokaż odbicia lustrzane do %1. rzędu (kolor = rząd odbicia)."},
+    {"view.updating", "Reflections are being recomputed...", "Odbicia są przeliczane..."},
+    {"view.vacuum.title", "VACUUM", "PRÓŻNIA"},
+    {"view.vacuum.text",
+     "Sound does not propagate as an acoustic wave in vacuum. There are no reflections and no reverb, and none is faked. The Dry signal stays audible because it is outside the simulation.",
+     "W próżni dźwięk nie rozchodzi się jako fala akustyczna. Nie ma odbić ani pogłosu i nic nie jest udawane. Sygnał Dry pozostaje słyszalny, bo jest poza symulacją."},
+    {"view.dims", "%1 × %2 × %3 m  ·  V = %4 m³", "%1 × %2 × %3 m  ·  V = %4 m³"},
+
+    // ---- response panel
+    {"resp.title", "Impulse response (left mic) and energy decay", "Odpowiedź impulsowa (lewy mikrofon) i zanik energii"},
+    {"resp.ir", "impulse response envelope", "obwiednia odpowiedzi impulsowej"},
+    {"resp.edc", "energy decay curve (Schroeder)", "krzywa zaniku energii (Schroedera)"},
+    {"resp.time", "time [s]", "czas [s]"},
+    {"resp.empty", "No impulse response yet.", "Brak odpowiedzi impulsowej."},
+    {"resp.vacuum", "Vacuum: the simulated path is silent (no impulse response).", "Próżnia: symulowana ścieżka jest cicha (brak odpowiedzi impulsowej)."},
+    {"resp.bands", "Decay times per band, computed from the model", "Czasy zaniku w pasmach, obliczone z modelu"},
+    {"resp.band", "Band [Hz]", "Pasmo [Hz]"},
+    {"resp.modes", "Room modes (rigid walls, analytic; not yet used in the audio):", "Mody sali (sztywne ściany, analitycznie; jeszcze nie wpływają na dźwięk):"},
+    {"resp.schroeder", "Schroeder frequency ≈ %1 Hz", "Częstotliwość Schroedera ≈ %1 Hz"},
+};
+
+std::atomic<Language> gLanguage{Language::Polish};
+
+const Entry* find(const char* key) {
+    for (const auto& e : kTable)
+        if (std::strcmp(e.key, key) == 0) return &e;
+    return nullptr;
+}
+} // namespace
+
+void setLanguage(Language l) { gLanguage = l; }
+Language language() { return gLanguage.load(); }
+
+juce::String tr(const char* key) {
+    if (const auto* e = find(key)) return juce::String::fromUTF8(gLanguage.load() == Language::Polish ? e->pl : e->en);
+    return juce::String::fromUTF8(key);
+}
+
+juce::String trf(const char* key, std::initializer_list<juce::String> args) {
+    auto s = tr(key);
+    int i = 1;
+    for (const auto& a : args) s = s.replace("%" + juce::String(i++), a);
+    return s;
+}
+
+juce::String number(double v, int decimals) {
+    if (!std::isfinite(v)) return juce::String::fromUTF8("–");
+    // juce::String(v, 0) would mean "all digits", so round explicitly.
+    auto s = decimals > 0 ? juce::String(v, decimals) : juce::String(juce::roundToInt(v));
+    return gLanguage.load() == Language::Polish ? s.replaceCharacter('.', ',') : s;
+}
+
+juce::String trName(const juce::String& englishName) {
+    return tr(englishName.toRawUTF8());
+}
+
+} // namespace spacereverb::i18n

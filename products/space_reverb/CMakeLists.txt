@@ -1,4 +1,4 @@
-# SPACE REVERB plugin (stage 2b): VST3 + Standalone with JUCE's generic editor.
+# SPACE REVERB plugin: VST3 + Standalone with its own editor (3D room view, Polish UI texts).
 include(FetchContent)
 set(SPACE_JUCE_DIR "" CACHE PATH "Local JUCE checkout (optional; otherwise JUCE 9.0.7 is fetched with git)")
 if(SPACE_JUCE_DIR)
@@ -22,7 +22,9 @@ juce_add_plugin(SpaceReverb
   VST3_CATEGORIES Fx Reverb)
 
 target_sources(SpaceReverb PRIVATE
-  Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/SceneParameters.cpp Source/SimulationWorker.cpp)
+  Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/SceneParameters.cpp Source/SimulationWorker.cpp
+  Source/VisualSnapshot.cpp
+  Source/ui/Strings.cpp Source/ui/Theme.cpp Source/ui/RoomView3D.cpp Source/ui/ResponseView.cpp Source/ui/ControlPanel.cpp)
 
 target_compile_definitions(SpaceReverb PUBLIC
   JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
@@ -36,3 +38,9 @@ juce_add_console_app(SpaceReverbSmokeTest PRODUCT_NAME "SpaceReverbSmokeTest")
 target_sources(SpaceReverbSmokeTest PRIVATE Tests/PluginSmokeTest.cpp)
 target_compile_definitions(SpaceReverbSmokeTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(SpaceReverbSmokeTest PRIVATE SpaceReverb juce::juce_recommended_config_flags)
+
+# Renders the editor to PNG (BASIC / ADVANCED / vacuum) for visual review in CI and locally.
+juce_add_console_app(SpaceReverbEditorSnapshot PRODUCT_NAME "SpaceReverbEditorSnapshot")
+target_sources(SpaceReverbEditorSnapshot PRIVATE Tests/EditorSnapshot.cpp)
+target_compile_definitions(SpaceReverbEditorSnapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(SpaceReverbEditorSnapshot PRIVATE SpaceReverb juce::juce_recommended_config_flags)

@@ -56,6 +56,16 @@ void SpaceReverbProcessor::submitConvolvers(std::unique_ptr<space::render::Convo
     delete pending.exchange(set.release()); // a set not yet taken by the audio thread is replaced
 }
 
+void SpaceReverbProcessor::publishVisualSnapshot(VisualSnapshotPtr s) {
+    const std::lock_guard<std::mutex> lock(snapshotLock);
+    snapshot = std::move(s);
+}
+
+VisualSnapshotPtr SpaceReverbProcessor::getVisualSnapshot() const {
+    const std::lock_guard<std::mutex> lock(snapshotLock);
+    return snapshot;
+}
+
 void SpaceReverbProcessor::freeRetiredSets() {
     for (auto& slot : retired) delete slot.exchange(nullptr);
 }

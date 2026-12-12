@@ -1,0 +1,83 @@
+// Renders the SPACE REVERB editor to PNG files (BASIC, ADVANCED, vacuum) for visual review.
+// Usage: SpaceReverbEditorSnapshot <output-dir>
+#include "../Source/PluginEditor.h"
+#include "../Source/PluginProcessor.h"
+#include "../Source/SceneParameters.h"
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <cstdio>
+
+using namespace spacereverb;
+
+static void setParam(SpaceReverbProcessor& p, const char* id, float plain) {
+    auto* prm = p.state.getParameter(id);
+    prm->setValueNotifyingHost(prm->convertTo0to1(plain));
+}
+
+static void pump(SpaceReverbProcessor& p, int maxMs) {
+    const auto t0 = juce::Time::getMillisecondCounter();
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(300);
+    while (p.isSimulationBusy() && juce::Time::getMillisecondCounter() - t0 < static_cast<juce::uint32>(maxMs))
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(200);
+}
+
+static bool save(juce::Component& c, const juce::File& f) {
+    const auto img = c.createComponentSnapshot(c.getLocalBounds(), true, 1.0f);
+    f.deleteFile();
+    juce::FileOutputStream out(f);
+    juce::PNGImageFormat png;
+    const bool ok = out.openedOk() && png.writeImageToStream(img, out);
+    std::printf("%s %s\n", ok ? "wrote" : "FAILED", f.getFullPathName().toRawUTF8());
+    return ok;
+}
+
+static bool clickButton(juce::Component& root, const juce::String& text) {
+    for (auto* c : root.getChildren()) {
+        if (auto* b = dynamic_cast<juce::TextButton*>(c); b && b->getButtonText() == text) { b->triggerClick(); return true; }
+        if (clickButton(*c, text)) return true;
+    }
+    return false;
+}
+
+int main(int argc, char** argv) {
+    juce::ScopedJuceInitialiser_GUI gui;
+    const juce::File dir(argc > 1 ? juce::File::getCurrentWorkingDirectory().getChildFile(argv[1])
+                                  : juce::File::getCurrentWorkingDirectory());
+    dir.createDirectory();
+
+    SpaceReverbProcessor proc;
+    proc.setPlayConfigDetails(2, 2, 48000.0, 512);
+    proc.prepareToPlay(48000.0, 512);
+    pump(proc, 20000);
+    if (auto s = proc.getVisualSnapshot())
+        for (const auto& w : s->warnings) std::printf("engine note: %s\n", w.c_str());
+
+    std::unique_ptr<juce::AudioProcessorEditor> ed(proc.createEditor());
+    pump(proc, 2000);
+    bool ok = save(*ed, dir.getChildFile("editor_basic.png"));
+
+    clickButton(*ed, "ZAAWANSOWANY");
+    setParam(proc, pid::length, 24.0f);
+    setParam(proc, pid::width, 16.0f);
+    setParam(proc, pid::height, 9.0f);
+    pump(proc, 30000);
+    ok = save(*ed, dir.getChildFile("editor_advanced.png")) && ok;
+
+    // Every side-panel section (tab texts as in ui/Strings.cpp).
+    const char* tabs[] = {"MATERIAŁY", "OŚRODEK", "ŹRÓDŁO", "SŁUCHACZ", "MIKS"};
+    int n = 0;
+    for (const char* t : tabs) {
+        if (!clickButton(*ed, juce::String::fromUTF8(t))) { std::printf("FAILED to find tab %s\n", t); ok = false; continue; }
+        pump(proc, 1000);
+        ok = save(*ed, dir.getChildFile("editor_tab" + juce::String(++n) + ".png")) && ok;
+    }
+    clickButton(*ed, juce::String::fromUTF8("OŚRODEK"));
+
+    setParam(proc, pid::medium, 1.0f);
+    pump(proc, 5000);
+    ok = save(*ed, dir.getChildFile("editor_vacuum.png")) && ok;
+
+    ed.reset();
+    proc.releaseResources();
+    return ok ? 0 : 1;
+}
