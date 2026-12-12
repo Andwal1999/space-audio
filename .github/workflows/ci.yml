@@ -78,6 +78,7 @@ jobs:
         if: always()
         run: |
           cat quality/engine-linux.tsv quality/plugin-linux.tsv > quality/linux.tsv || true
+          cat quality/linux.tsv
           python3 tools/quality/make_report.py quality/pomiary.md Linux=quality/linux.tsv
       - uses: actions/upload-artifact@v4
         if: always()
@@ -107,7 +108,9 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force quality | Out-Null
           & "build/windows-x64/products/space_reverb/SpaceReverbQualityTest_artefacts/Release/SpaceReverbQualityTest.exe" --quick | Tee-Object quality/plugin-windows.log
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $code = $LASTEXITCODE
+          Get-Content quality/plugin-windows.tsv   # metrics in the log too (artifact downloads may be blocked)
+          if ($code -ne 0) { exit 1 }
       - name: Preset library check (every built-in preset loads and simulates)
         run: '& "build/windows-x64/products/space_reverb/SpaceReverbPresetRender_artefacts/Release/SpaceReverbPresetRender.exe" --check'
       - name: Editor screenshots (BASIC / ADVANCED / every panel / vacuum)
