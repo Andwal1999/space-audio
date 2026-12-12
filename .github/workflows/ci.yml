@@ -35,9 +35,7 @@ jobs:
   windows:
     runs-on: windows-2022
     permissions:
-        run: |
-          $notes = "Instalator Windows x64 z instrukcją użytkownika. Instalator nie ma podpisu cyfrowego: w oknie SmartScreen kliknij Więcej informacji, potem Uruchom mimo to."
-          gh release create "${{ github.ref_name }}" (Get-ChildItem build/installer/*.exe).FullName --title "SPACE REVERB ${{ github.ref_name }}" --notes $notes
+      contents: write   # gh release create on version tags
     steps:
       - uses: actions/checkout@v4
       - name: Version (from CMakeLists.txt)
