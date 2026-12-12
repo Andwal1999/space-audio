@@ -85,6 +85,9 @@ struct MediumProperties {
 
     void addNote(const std::string& key, const std::string& text) { noteKeys.push_back(key); notes.push_back(text); }
 
+    /** CREATIVE mode only: multiplier of attenuationDbPerMAt (the band values are scaled directly). 1 = physical. */
+    double attenuationScale = 1.0;
+
     // Model internals used by attenuationDbPerMAt.
     bool isoAir = false;
     double isoT = 293.15, isoP = 101325.0, isoRh = 50.0;

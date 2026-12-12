@@ -362,6 +362,14 @@ void RoomView3D::drawOverlay(juce::Graphics& g, const Live& l, bool pathsValid) 
     g.drawText(shapes[juce::jlimit(0, shapes.size() - 1, l.shape)] + "  ·  " +
                    trf("view.dims", {num(l.size.x, 2), num(l.size.y, 2), num(l.size.z, 2), num(volume, 1)}),
                r.removeFromTop(22), juce::Justification::centredLeft);
+    if (snapshot && snapshot->roomScale != 1.0) {
+        // CREATIVE room scale: the drawing keeps the parameter units, the simulation used the scaled room.
+        const double k = snapshot->roomScale;
+        g.setColour(colours::creative.brighter(0.3f));
+        g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
+        g.drawText(trf("view.scale", {num(k, 2), num(l.size.x * k, 1), num(l.size.y * k, 1), num(l.size.z * k, 1)}),
+                   r.removeFromTop(18), juce::Justification::centredLeft);
+    }
 
     // Legend (paths) with the order selector buttons on the right of it.
     auto legend = r.removeFromTop(24);

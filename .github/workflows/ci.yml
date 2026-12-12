@@ -39,6 +39,8 @@ jobs:
         run: ctest --test-dir build/windows-x64 -C Release --output-on-failure
       - name: Plugin smoke test
         run: '& "build/windows-x64/products/space_reverb/SpaceReverbSmokeTest_artefacts/Release/SpaceReverbSmokeTest.exe"'
+      - name: Preset library check (every built-in preset loads and simulates)
+        run: '& "build/windows-x64/products/space_reverb/SpaceReverbPresetRender_artefacts/Release/SpaceReverbPresetRender.exe" --check'
       - name: Editor screenshots (BASIC / ADVANCED / every panel / vacuum)
         continue-on-error: true
         run: '& "build/windows-x64/products/space_reverb/SpaceReverbEditorSnapshot_artefacts/Release/SpaceReverbEditorSnapshot.exe" screenshots'

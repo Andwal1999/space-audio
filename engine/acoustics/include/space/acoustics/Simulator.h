@@ -21,6 +21,7 @@ struct ReceiverResult {
 
 struct SimulationResult {
     bool silent = false;            ///< true in vacuum: nothing propagates
+    bool creativeActive = false;    ///< CREATIVE mode changed the result: it is not a physical prediction
     MediumProperties medium;
     ShoeboxRoom room;               ///< the room with materials resolved for this medium (use for Sabine/Eyring)
     double lengthS = 0;
@@ -48,6 +49,8 @@ ShoeboxRoom resolveRoom(const SceneDesc& scene, const MediumProperties& medium, 
 /** Automatic impulse responses are between these lengths (seconds). */
 inline constexpr double kMinIrLengthS = 0.3;
 inline constexpr double kMaxIrLengthS = 15.0;
+/** Above this many (mode, frequency) pairs below the crossover the wave model is skipped (diffuse field anyway). */
+inline constexpr double kMaxModalPairs = 2e8;
 
 /**
  * Upper bound of the decay time (T60, s) in band b for purely specular sound bouncing along one

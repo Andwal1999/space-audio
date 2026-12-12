@@ -103,12 +103,12 @@ double MediumProperties::amplitudeFactor(std::size_t band, double d) const {
 
 double MediumProperties::attenuationDbPerMAt(double f) const {
     if (!propagates) return 0.0;
-    if (isoAir) return air::iso9613AttenuationDbPerM(f, isoT, isoP, isoRh);
+    if (isoAir) return attenuationScale * air::iso9613AttenuationDbPerM(f, isoT, isoP, isoRh);
     const double c = speedOfSound.value;
     double np = classicalPerHz2 * f * f;
     for (const auto& r : relaxations)
         np += r.strength * constants::pi / c * f * f * r.frequencyHz / (r.frequencyHz * r.frequencyHz + f * f);
-    return kNpToDb * np;
+    return attenuationScale * kNpToDb * np;
 }
 
 std::string toString(MediumType t) {
