@@ -5,3 +5,4 @@ out/
 .vscode/
 .vs/
 build-*/
+__pycache__/

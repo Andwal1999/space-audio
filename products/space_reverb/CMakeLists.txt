@@ -26,9 +26,9 @@ target_sources(SpaceReverb PRIVATE
   Source/VisualSnapshot.cpp Source/Presets.cpp
   Source/ui/Strings.cpp Source/ui/Theme.cpp Source/ui/RoomView3D.cpp Source/ui/ResponseView.cpp Source/ui/ControlPanel.cpp Source/ui/PresetBar.cpp)
 
-# Built-in preset library (data/presets/builtin.json) embedded in the binary.
+# Built-in preset libraries (data/presets/builtin.json: spaces, instrumenty.json: instruments) embedded in the binary.
 juce_add_binary_data(SpaceReverbPresetData HEADER_NAME BinaryData.h NAMESPACE BinaryData
-  SOURCES ${PROJECT_SOURCE_DIR}/data/presets/builtin.json)
+  SOURCES ${PROJECT_SOURCE_DIR}/data/presets/builtin.json ${PROJECT_SOURCE_DIR}/data/presets/instrumenty.json)
 set_target_properties(SpaceReverbPresetData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 target_compile_definitions(SpaceReverb PUBLIC

@@ -47,7 +47,7 @@ Pasek presetów jest u góry okna:
 - **Usuń**: usuwa wybrany własny preset (wbudowanych nie można usunąć);
 - **Folder**: otwiera folder z Twoimi presetami.
 
-Wbudowane presety (25):
+Wbudowane presety (80). Podstawowe (25):
 
 - **Pomieszczenia:** Małe studio, Kabina wokalna, Salon, Studio nagrań, Sala koncertowa, Katedra, Kamienna komora,
   Hala przemysłowa, Duża aula, Drewniany pokój, Tunel, Próżnia.
@@ -55,6 +55,18 @@ Wbudowane presety (25):
   Piwnica z suchym CO₂, Rozrzedzone powietrze (10 kPa), Sprężone powietrze (1 MPa).
 - **Kreatywne** (włączają tryb KREATYWNY): Przestrzeń nieskończona, Zamrożona katedra, Rozciągnięty drewniany pokój,
   Gigantyczna kamienna komora, Lustrzana sala, Ciemne ściany.
+
+Biblioteka instrumentalna (55 presetów do produkcji muzycznej, nazwy angielskie):
+
+- **Wokal męski** i **Wokal żeński** (po 6, strojone osobno): Studio, Intimate, Warm Plate, Modern Pop, Large Hall /
+  Dream Hall, Deep Space / Air.
+- **Perkusja** (9): werbel, stopa, tomy, cały zestaw, talerze, perkusjonalia.
+- **Gitary** (9): elektryczna, akustyczna, solo.
+- **Bas** (4), **Klawisze i fortepian** (8), **Smyczki i orkiestra** (5), **Efekty specjalne** (8).
+
+Po najechaniu na preset podpowiedź pokazuje opis, przeznaczenie i **sugerowany poziom Wet** (przy Dry 0 dB). Preset nie
+zmienia Wet sam, bo to ustawienie sesji; ustaw je ręcznie według podpowiedzi. Wtyczka nie ma osobnego pre-delay:
+opóźnienie startu pogłosu wynika z odległości źródła od mikrofonów, którą ustawia preset.
 
 Własne presety są zapisywane jako pliki `.spacepreset` w folderze `%APPDATA%\SPACE\SPACE REVERB\Presety`
 (np. `C:\Users\<Ty>\AppData\Roaming\SPACE\SPACE REVERB\Presety`). Pliki można kopiować na inny komputer.

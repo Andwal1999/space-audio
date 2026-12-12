@@ -2,6 +2,8 @@
 // every preset for listening.
 //   SpaceReverbPresetRender --check                 every preset loads and simulates (draft), round trip
 //   SpaceReverbPresetRender --out DIR [--input dry.wav]   full quality: DIR/<nn_name>/ir.wav (+ wet.wav), summary.md
+//   --filter TEXT    only presets whose category or name contains TEXT (e.g. --filter "Wokal")
+//   --json FILE      presets from a library file instead of the built-in ones (for designing presets)
 #include "../Source/PluginProcessor.h"
 #include "../Source/SceneParameters.h"
 #include "space/acoustics/Analysis.h"
@@ -32,12 +34,23 @@ int main(int argc, char** argv) {
     std::unique_ptr<SpaceReverbProcessor> p(static_cast<SpaceReverbProcessor*>(createPluginFilter()));
     auto& pm = p->getPresets();
     check(pm.builtins().size() >= 20, "built-in library has " + juce::String(static_cast<int>(pm.builtins().size())) + " presets");
+    const juce::String filter = args.contains("--filter") ? args[args.indexOf("--filter") + 1] : juce::String();
+    std::vector<Preset> library;
+    if (args.contains("--json")) {
+        const auto parsed = juce::JSON::parse(juce::File::getCurrentWorkingDirectory().getChildFile(args[args.indexOf("--json") + 1]));
+        if (auto* arr = parsed.getProperty("presets", {}).getArray())
+            for (const auto& v : *arr) { Preset q; if (PresetManager::fromJson(v, q)) library.push_back(q); }
+        check(!library.empty(), "library file has presets");
+    } else {
+        library = pm.builtins();
+    }
 
     juce::String summary;
     summary << "# Presety SPACE REVERB (render kontrolny)\n\n| Preset | Tryb | V [m³] | c [m/s] | T30 125 Hz [s] | T30 1 kHz [s] | T30 4 kHz [s] | IR [s] |\n|---|---|---|---|---|---|---|---|\n";
     int index = 0;
-    for (const auto& preset : pm.builtins()) {
+    for (const auto& preset : library) {
         ++index;
+        if (filter.isNotEmpty() && !preset.category.contains(filter) && !preset.name.contains(filter)) continue;
         pm.apply(preset);
         // Every key of the preset must be understood (no typo'd material or gas silently ignored).
         for (const auto& nv : preset.values)
@@ -45,7 +58,7 @@ int main(int argc, char** argv) {
         for (const auto& nv : preset.values)
             if (nv.value.isString())
                 check(pm.isKnownValue(nv.name.toString(), nv.value), preset.name + ": value '" + nv.value.toString() + "' of " + nv.name.toString());
-        check(!pm.isModified() && pm.currentName() == preset.name, preset.name + ": applied, not modified");
+        if (!args.contains("--json")) check(!pm.isModified() && pm.currentName() == preset.name, preset.name + ": applied, not modified");
 
         const auto scene = buildScene(p->state, 48000.0, !full);
         try {
