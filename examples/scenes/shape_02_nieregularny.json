@@ -1,0 +1,60 @@
+{
+  "name": "Etap 6: nieregularny (irregular) 24×16×14 m, wapień, drewniana podłoga",
+  "sampleRate": 48000,
+  "room": {
+    "type": "irregular",
+    "dimensions": [
+      24,
+      16,
+      14
+    ],
+    "shape": {
+      "splayDeg": 6,
+      "ceilingTiltDeg": 5
+    }
+  },
+  "surfaces": {
+    "all": {
+      "material": "stone_limestone"
+    },
+    "floor": {
+      "material": "wood_stage_floor"
+    }
+  },
+  "medium": {
+    "type": "air",
+    "temperatureC": 20,
+    "pressureKPa": 101.325,
+    "humidityPercent": 50
+  },
+  "source": {
+    "position": [
+      7.199999999999999,
+      8.0,
+      1.6
+    ]
+  },
+  "receivers": [
+    {
+      "name": "L",
+      "position": [
+        14.879999999999999,
+        8.2,
+        1.6
+      ]
+    },
+    {
+      "name": "R",
+      "position": [
+        14.879999999999999,
+        7.8,
+        1.6
+      ]
+    }
+  ],
+  "simulation": {
+    "imageSourceOrder": 3,
+    "rays": 30000,
+    "seed": 1
+  }
+}

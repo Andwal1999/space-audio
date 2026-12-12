@@ -182,3 +182,48 @@ TEST_CASE("Every shape simulates, with decay close to the diffuse-field estimate
         CHECK(r.receivers[0].arrivals.front().order == 0);
     }
 }
+
+TEST_CASE("Scene JSON keeps the room shape", "[geometry]") {
+    SceneDesc sc;
+    sc.room.size = {20, 14, 12};
+    sc.shape.kind = ShapeKind::Dome;
+    sc.shape.vaultFraction = 0.6;
+    sc.shape.curvature = 0.4;
+    const auto back = sceneFromJson(sceneToJson(sc));
+    CHECK(back.shape.kind == ShapeKind::Dome);
+    CHECK(back.shape.vaultFraction == Approx(0.6));
+    CHECK(back.shape.curvature == Approx(0.4));
+    // Old scenes without a shape are boxes.
+    const auto old = sceneFromJson(R"({"room": {"type": "shoebox", "dimensions": [5, 4, 3]}})");
+    CHECK(old.shape.kind == ShapeKind::Box);
+    CHECK_THROWS(sceneFromJson(R"({"room": {"type": "pyramid", "dimensions": [5, 4, 3]}})"));
+}
+
+TEST_CASE("A dome focuses: curved echoes arrive as discrete impulses", "[geometry][acoustics]") {
+    // Source and receiver near the floor centre of a hemispherical dome: the dome returns the sound to
+    // (almost) the same point at once, a strong focused echo at about 2 R / c.
+    SceneDesc sc;
+    sc.room.size = {16, 16, 8};
+    sc.shape.kind = ShapeKind::Dome;
+    sc.shape.vaultFraction = 1.0 - 1e-9; // whole height is the dome: a hemisphere of radius 8 m
+    sc.shape.curvature = 1.0;
+    for (auto& s : sc.room.surfaces) { s.absorption = filledBands(0.05); s.scattering = filledBands(0.05); }
+    sc.source.position = {8, 8, 1.2};
+    sc.receivers = {ReceiverDesc{"m", {8.6, 8, 1.2}}};
+    sc.simulation.rayCount = 20000;
+    sc.simulation.waveModel = false;
+    sc.simulation.threads = 2;
+    const auto r = simulate(sc);
+    const auto& early = r.receivers[0].early;
+    const double c = r.medium.speedOfSound.value;
+    // Peak of the early part in the window of the focused echo (path ~ 2 * (8 - 1.2) .. 2 * 8 m).
+    double peakEcho = 0, peakBefore = 0;
+    for (std::size_t i = 0; i < early.size(); ++i) {
+        const double t = static_cast<double>(i) / sc.sampleRate;
+        if (t > 12.0 / c && t < 17.0 / c) peakEcho = std::max(peakEcho, std::abs(early[i]));
+        if (t > 3.0 / c && t < 11.0 / c) peakBefore = std::max(peakBefore, std::abs(early[i]));
+    }
+    // Focusing: the echo from 8 m away is far stronger than a flat-mirror reflection (1 / 16 m).
+    CHECK(peakEcho > 2.0 * (1.0 / 16.0));
+    CHECK(peakEcho > 2.0 * peakBefore);
+}

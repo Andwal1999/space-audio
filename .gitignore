@@ -4,3 +4,4 @@ out/
 !examples/**/*.wav
 .vscode/
 .vs/
+build-*/

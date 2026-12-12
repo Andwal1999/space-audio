@@ -19,6 +19,10 @@ VisualSnapshotPtr makeVisualSnapshot(const space::SceneDesc& scene, const space:
     s->elapsedS = result.elapsedS;
     s->sampleRate = scene.sampleRate;
     s->warnings = result.warnings;
+    s->mesh = result.mesh;
+    s->volume = result.volume;
+    s->surfaceArea = result.surfaceArea;
+    s->modesApproximate = result.modesApproximate;
     if (result.silent || result.receivers.empty()) return s;
 
     const auto& rec = result.receivers.front();
@@ -49,7 +53,7 @@ VisualSnapshotPtr makeVisualSnapshot(const space::SceneDesc& scene, const space:
     // Schroeder frequency from the computed T30 at 500 Hz (fallback: 1 kHz).
     double t60 = s->decay[3].t30S;
     if (!(t60 > 0.0)) t60 = s->decay[4].t30S;
-    if (t60 > 0.0) s->schroederHz = space::schroederFrequency(t60, scene.room.volume());
+    if (t60 > 0.0) s->schroederHz = space::schroederFrequency(t60, result.volume > 0 ? result.volume : scene.room.volume());
     // The modes that are really in the sound: those of the wave model below the crossover.
     s->crossoverHz = result.crossoverHz;
     for (const auto& m : result.modes) {
