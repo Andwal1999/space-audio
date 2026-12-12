@@ -108,6 +108,8 @@ jobs:
           New-Item -ItemType Directory -Force quality | Out-Null
           & "build/windows-x64/products/space_reverb/SpaceReverbQualityTest_artefacts/Release/SpaceReverbQualityTest.exe" --quick | Tee-Object quality/plugin-windows.log
           if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Preset library check (every built-in preset loads and simulates)
+        run: '& "build/windows-x64/products/space_reverb/SpaceReverbPresetRender_artefacts/Release/SpaceReverbPresetRender.exe" --check'
       - name: Editor screenshots (BASIC / ADVANCED / every panel / vacuum)
         continue-on-error: true
         run: '& "build/windows-x64/products/space_reverb/SpaceReverbEditorSnapshot_artefacts/Release/SpaceReverbEditorSnapshot.exe" screenshots'

@@ -16,6 +16,9 @@ inline const juce::Colour source{0xffffa94d};     // sound source
 inline const juce::Colour warning{0xffffb347};
 inline const juce::Colour edc{0xffb48cff};
 inline const juce::Colour ir{0xff6fb7ff};
+/** Marks PHYSICAL parameters (follow from physics) and CREATIVE ones (deliberately break it). */
+inline const juce::Colour physical{0xff5cc8a8};
+inline const juce::Colour creative{0xffe86ad2};
 /** Reflection paths coloured by order 1..3+. */
 inline juce::Colour order(int n) {
     switch (n) {
