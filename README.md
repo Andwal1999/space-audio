@@ -20,6 +20,13 @@ Pełna architektura: [docs/architecture.md](docs/architecture.md). Raporty: [eta
 | + | Tryb FIZYCZNY / KREATYWNY ([ADR 0007](docs/adr/0007-creative-mode.md)), biblioteka 25 presetów i własne presety ([opis](docs/presets.md)) | gotowe |
 | 9, 10 | Dopracowanie VST3, testy | planowane |
 
+## Instalator i instrukcja
+
+- Instalator Windows (VST3 + Standalone + biblioteka + instrukcja, po polsku) buduje CI: artefakt `SPACE-REVERB-instalator`,
+  a dla tagów `v*` także GitHub Release. Skrypt: [installer/space_reverb.iss](installer/space_reverb.iss).
+- Instrukcja użytkownika (źródła po polsku): [docs/instrukcja/](docs/instrukcja/).
+- Dokumentacja dla programistów (struktura, budowanie, dodawanie parametrów, wydania): [docs/dla-programistow.md](docs/dla-programistow.md).
+
 ## Budowanie (Linux)
 
 ```
