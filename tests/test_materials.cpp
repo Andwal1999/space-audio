@@ -335,3 +335,38 @@ TEST_CASE("Image sources use angle-dependent absorption") {
     // ...and the two angles really differ for this material.
     REQUIRE(std::abs(room.surfaces[4].absorptionAt(b, 0.115) - room.surfaces[4].absorptionAt(b, 0.986)) > 0.1);
 }
+
+TEST_CASE("Impulse response is long enough for the real decay (no cut tail)") {
+    // Default plugin room: plasterboard walls, wooden floor, absorbing ceiling. Smooth walls and an
+    // absorbing ceiling make the decay much longer than Eyring predicts; the IR must still contain
+    // the whole decay down to -60 dB in every band.
+    SceneDesc s;
+    s.room.size = {8.0, 6.0, 3.5};
+    for (int k = 0; k < 4; ++k) s.materials[k] = mat("gypsum_board");
+    s.materials[4] = mat("wood_stage_floor");
+    s.materials[5] = mat("acoustic_ceiling_tile");
+    s.source.position = {2.0, 3.0, 1.6};
+    s.receivers = {ReceiverDesc{"L", {5.6, 3.2, 1.6}}, ReceiverDesc{"R", {5.6, 2.8, 1.6}}};
+    s.simulation.rayCount = 30000;
+    const auto r = simulate(s);
+    double eyMax = 0.0;
+    for (std::size_t b = 0; b < kNumBands; ++b) eyMax = std::max(eyMax, eyringT60(r.room, r.medium, b));
+    for (const auto& rr : r.receivers) {
+        const auto d = analyseDecay(rr.ir, s.sampleRate);
+        for (std::size_t b = 1; b < kNumBands; ++b) {
+            INFO("receiver " << rr.name << " band " << kBandNames[b] << " T30=" << d[b].t30S << " IR length=" << r.lengthS
+                 << " Eyring max=" << eyMax);
+            REQUIRE(std::isfinite(d[b].t30S));
+            REQUIRE(r.lengthS > d[b].t30S); // at least one full T60 of the simulated decay fits
+            // The simulated late energy has decayed by 60 dB before the IR ends.
+            REQUIRE(decayTimeToLevel(rr.histogram, -60.0) >= 0.0);
+            REQUIRE(decayTimeToLevel(rr.histogram, -60.0) <= r.lengthS);
+        }
+        // The last 50 ms of the IR hold almost nothing: < -50 dB of the total energy.
+        const auto n = rr.ir.size(), tail = static_cast<std::size_t>(0.05 * s.sampleRate);
+        double all = 0, end = 0;
+        for (std::size_t i = 0; i < n; ++i) { all += rr.ir[i] * rr.ir[i]; if (i >= n - tail) end += rr.ir[i] * rr.ir[i]; }
+        REQUIRE(10.0 * std::log10(end / all) < -50.0);
+    }
+    REQUIRE(r.lengthS > 1.4 * eyMax + 0.1); // the old Eyring-based length was too short here
+}
