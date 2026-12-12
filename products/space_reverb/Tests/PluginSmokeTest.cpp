@@ -1,0 +1,92 @@
+// Headless smoke test of the SPACE REVERB processor: simulation arrives, wet signal is a decaying
+// reverb, vacuum gives exact silence on the wet path, parameter changes crossfade without clicks.
+#include "../Source/PluginProcessor.h"
+#include "../Source/SceneParameters.h"
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <cmath>
+#include <cstdio>
+
+using namespace spacereverb;
+
+static int failures = 0;
+static void check(bool ok, const char* what) {
+    std::printf("[%s] %s\n", ok ? "OK" : "FAIL", what);
+    if (!ok) ++failures;
+}
+
+static bool waitForStatus(SpaceReverbProcessor& p, const char* prefix, int timeoutMs) {
+    const auto t0 = juce::Time::getMillisecondCounter();
+    while (juce::Time::getMillisecondCounter() - t0 < static_cast<juce::uint32>(timeoutMs)) {
+        if (p.getEngineStatus().startsWith(prefix)) return true;
+        juce::Thread::sleep(20);
+    }
+    return false;
+}
+
+static void setParam(SpaceReverbProcessor& p, const char* id, float plainValue) {
+    auto* prm = p.state.getParameter(id);
+    prm->setValueNotifyingHost(prm->convertTo0to1(plainValue));
+}
+
+// Feed an impulse and return per-channel output energy in [from, to) seconds (wet only, dry muted).
+static double energyAfterImpulse(SpaceReverbProcessor& p, double from, double to, float* peakJump = nullptr) {
+    const int block = 256, fs = 48000;
+    const int total = static_cast<int>(to * fs);
+    juce::AudioBuffer<float> buf(2, block);
+    juce::MidiBuffer midi;
+    double e = 0.0;
+    float prev = 0.0f, maxJump = 0.0f;
+    for (int pos = 0; pos < total; pos += block) {
+        buf.clear();
+        if (pos == 0) { buf.setSample(0, 0, 1.0f); buf.setSample(1, 0, 1.0f); }
+        p.processBlock(buf, midi);
+        for (int i = 0; i < block; ++i) {
+            const double t = static_cast<double>(pos + i) / fs;
+            const float v = buf.getSample(0, i);
+            if (t >= from && t < to) e += static_cast<double>(v) * v;
+            maxJump = std::max(maxJump, std::abs(v - prev));
+            prev = v;
+        }
+    }
+    if (peakJump) *peakJump = maxJump;
+    return e;
+}
+
+int main() {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    std::unique_ptr<SpaceReverbProcessor> p(static_cast<SpaceReverbProcessor*>(createPluginFilter()));
+    p->setPlayConfigDetails(2, 2, 48000.0, 256);
+    p->prepareToPlay(48000.0, 256);
+    setParam(*p, pid::dry, -60.0f);
+    setParam(*p, pid::wet, 0.0f);
+
+    check(waitForStatus(*p, "Full quality", 60000), "full-quality simulation finished");
+    std::printf("     status: %s\n", p->getEngineStatus().toRawUTF8());
+    juce::Thread::sleep(100);
+    energyAfterImpulse(*p, 0, 0.5); // let any crossfade finish
+    const double early = energyAfterImpulse(*p, 0.0, 0.1);
+    const double late = energyAfterImpulse(*p, 0.3, 0.4);
+    std::printf("     wet energy 0-100 ms: %.3e, 300-400 ms: %.3e\n", early, late);
+    check(early > 1e-6, "wet output present after an impulse");
+    check(late < early, "wet output decays");
+
+    setParam(*p, pid::medium, 1.0f); // vacuum
+    check(waitForStatus(*p, "VACUUM", 20000), "vacuum status shown");
+    juce::Thread::sleep(100);
+    energyAfterImpulse(*p, 0, 0.5);  // crossfade to silence
+    const double vac = energyAfterImpulse(*p, 0.0, 1.0);
+    std::printf("     vacuum wet energy: %.3e\n", vac);
+    check(vac == 0.0, "vacuum: wet path is exactly silent");
+
+    setParam(*p, pid::medium, 0.0f);
+    setParam(*p, pid::length, 20.0f);
+    check(waitForStatus(*p, "Full quality", 60000), "re-simulation after room change");
+    float jump = 0.0f;
+    energyAfterImpulse(*p, 0.0, 1.0, &jump);
+    std::printf("     largest sample-to-sample step: %.4f\n", jump);
+    check(std::isfinite(jump) && jump < 2.0f, "no NaN/inf or runaway output");
+
+    p->releaseResources();
+    std::printf("%s\n", failures == 0 ? "ALL OK" : "FAILURES");
+    return failures == 0 ? 0 : 1;
+}

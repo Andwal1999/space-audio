@@ -11,7 +11,7 @@ Pełna architektura: [docs/architecture.md](docs/architecture.md). Raport etapu 
 | --- | --- | --- |
 | 1 | Architektura | gotowe |
 | 2 | Prototyp prostopadłościennego pomieszczenia (źródła pozorne + ray tracing, powietrze ISO 9613-1) | gotowe |
-| 2b | Prosta wtyczka VST3 / Standalone bez własnego GUI | w toku |
+| 2b | Prosta wtyczka VST3 / Standalone bez własnego GUI, splot bez latencji | gotowe (Linux sprawdzony; Windows budowany w CI) |
 | 3–10 | Materiały, gazy, model hybrydowy, geometrie 3D, GUI, VST3, testy | planowane |
 
 ## Budowanie (Linux)
@@ -29,6 +29,18 @@ cmake --preset windows-x64
 cmake --build build/windows-x64 --config Release
 ```
 
+## Wtyczka (etap 2b)
+
+```
+cmake -S . -B build/plugin -DSPACE_BUILD_PLUGIN=ON          # JUCE 9.0.7 pobierany przez git
+cmake --build build/plugin --config Release
+```
+
+Wynik: `build/plugin/products/space_reverb/SpaceReverb_artefacts/Release/VST3/SPACE REVERB.vst3` i `Standalone/`.
+Parametry: wymiary pomieszczenia, materiały ścian/podłogi/sufitu (na razie poglądowe), ośrodek (powietrze/próżnia),
+temperatura, wilgotność, ciśnienie, położenie źródła i słuchacza, rozstaw mikrofonów AB, Dry/Wet, jakość symulacji.
+Latencja: 0 próbek. Symulacja w tle (najpierw szkic, potem pełna jakość), zmiana IR z przenikaniem 150 ms.
+
 ## Użycie spacecli
 
 ```
@@ -45,6 +57,8 @@ Własne nagranie: `--input moje.wav` (ta sama częstotliwość próbkowania co s
 engine/core        matematyka, FFT, bank filtrów oktawowych, WAV (bez JUCE)
 engine/physics     ośrodek (powietrze ISO 9613-1, próżnia), pomieszczenie, materiały
 engine/acoustics   źródła pozorne, ray tracing, synteza IR, mody, analiza, symulator
+engine/render      splot w czasie rzeczywistym (FIR + dwa poziomy partycji FFT), bez alokacji w wątku audio
+products/space_reverb  wtyczka JUCE (VST3 + Standalone) i test dymny
 tools/spacecli     scena JSON -> WAV + raport
 tests              testy jednostkowe i walidacji fizycznej (Catch2)
 examples/scenes    przykładowe sceny

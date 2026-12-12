@@ -1,9 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
-project(SPACE VERSION 0.2.0 LANGUAGES CXX)
+project(SPACE VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON) # engine libraries are linked into plugin shared objects
 
 option(SPACE_BUILD_TESTS  "Build engine tests"            ON)
 option(SPACE_BUILD_TOOLS  "Build spacecli"                ON)
@@ -20,6 +21,7 @@ endif()
 add_subdirectory(engine/core)
 add_subdirectory(engine/physics)
 add_subdirectory(engine/acoustics)
+add_subdirectory(engine/render)
 
 if(SPACE_BUILD_TOOLS)
   add_subdirectory(tools/spacecli)

@@ -45,8 +45,11 @@ std::vector<Arrival> computeImageSources(const ShoeboxRoom& room, const MediumPr
         a.distanceM = d;
         a.timeS = d / c;
         a.imagePosition = img;
+        // Point-source spreading 1/d is not meaningful closer than a source's physical size:
+        // the level is limited at 0.1 m (+20 dB re 1 m) so a microphone placed on the source cannot explode.
+        const double dSpread = std::max(d, 0.1);
         for (std::size_t b = 0; b < kNumBands; ++b) {
-            double g = medium.amplitudeFactor(b, d) / d;
+            double g = medium.amplitudeFactor(b, d) / dSpread;
             g *= std::pow(refl[0][b], hx0) * std::pow(refl[1][b], hx1) * std::pow(refl[2][b], hy0)
                * std::pow(refl[3][b], hy1) * std::pow(refl[4][b], hz0) * std::pow(refl[5][b], hz1);
             a.amplitude[b] = g;

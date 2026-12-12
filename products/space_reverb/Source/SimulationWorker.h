@@ -1,0 +1,37 @@
+#pragma once
+#include "space/render/Convolver.h"
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <atomic>
+
+namespace spacereverb {
+
+class SpaceReverbProcessor;
+
+/**
+ * Background thread that turns the current parameters into impulse responses and convolvers.
+ * The audio thread never waits for it: results are handed over through an atomic pointer.
+ * Settles 200 ms after the last change, renders a draft first, then (if selected) full quality.
+ */
+class SimulationWorker : public juce::Thread {
+public:
+    explicit SimulationWorker(SpaceReverbProcessor& p);
+    ~SimulationWorker() override;
+
+    void markDirty();
+    void run() override;
+
+    /** Human-readable engine status for the editor (message thread). */
+    juce::String getStatus() const;
+
+private:
+    void simulateOnce(bool draft);
+    void setStatus(const juce::String& s);
+
+    SpaceReverbProcessor& processor;
+    std::atomic<bool> dirty{true};
+    std::atomic<juce::int64> lastChangeMs{0};
+    mutable juce::CriticalSection statusLock;
+    juce::String status{"Starting..."};
+};
+
+} // namespace spacereverb
