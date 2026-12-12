@@ -73,6 +73,15 @@ int main(int argc, char** argv) {
     }
     clickButton(*ed, juce::String::fromUTF8("OŚRODEK"));
 
+    // Gas: helium with 30 % air admixture.
+    setParam(proc, pid::medium, 2.0f);
+    setParam(proc, pid::admixture, 1.0f);
+    setParam(proc, pid::admixtureFraction, 30.0f);
+    pump(proc, 30000);
+    ok = save(*ed, dir.getChildFile("editor_gas.png")) && ok;
+    setParam(proc, pid::admixtureFraction, 0.0f);
+    setParam(proc, pid::admixture, 0.0f);
+
     setParam(proc, pid::medium, 1.0f);
     pump(proc, 5000);
     ok = save(*ed, dir.getChildFile("editor_vacuum.png")) && ok;

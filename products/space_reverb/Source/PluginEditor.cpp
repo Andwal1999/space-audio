@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <algorithm>
 #include "SceneParameters.h"
 #include "ui/Strings.h"
 
@@ -109,7 +110,16 @@ void SpaceReverbEditor::updateStatus(const VisualSnapshotPtr& s) {
                  << trf("status.summary", {localNumber(s->scene.room.volume(), 1), localNumber(s->medium.speedOfSound.value, 1),
                                            localNumber(s->decay[4].t30S, 2), juce::String(juce::roundToInt(s->elapsedS * 1000.0))});
         colour = busy ? ui::colours::textDim : ui::colours::text;
-        for (const auto& w : s->warnings) tip << trf("status.warning", {i18n::trName(juce::String::fromUTF8(w.c_str()))}) << "\n";
+        for (const auto& w : s->warnings) {
+            // Medium notes carry stable keys: use the engine's Polish text for them.
+            juce::String t;
+            const auto& mn = s->medium.notes;
+            const auto it = std::find(mn.begin(), mn.end(), w);
+            if (i18n::language() == i18n::Language::Polish && it != mn.end())
+                t = mediumNotePl(s->medium.noteKeys[static_cast<std::size_t>(it - mn.begin())]);
+            if (t.isEmpty()) t = i18n::trName(juce::String::fromUTF8(w.c_str()));
+            tip << trf("status.warning", {t}) << "\n";
+        }
         if (!s->warnings.empty()) text << "   |   " << trf("status.notes", {juce::String(static_cast<int>(s->warnings.size()))});
     }
     if (status.getText() != text) status.setText(text, juce::dontSendNotification);
