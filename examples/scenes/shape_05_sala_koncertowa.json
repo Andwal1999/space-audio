@@ -1,5 +1,5 @@
 {
-  "name": "Etap 6: sala_koncertowa (concert_hall) 36×22×17 m, wapień, drewniana podłoga",
+  "name": "Etap 6: sala_koncertowa (concert_hall) 36×22×17 m, tynk wapienny, widownia na podłodze",
   "sampleRate": 48000,
   "room": {
     "type": "concert_hall",
@@ -15,10 +15,10 @@
   },
   "surfaces": {
     "all": {
-      "material": "stone_limestone"
+      "material": "plaster_lime"
     },
     "floor": {
-      "material": "wood_stage_floor"
+      "material": "audience_upholstered"
     }
   },
   "medium": {

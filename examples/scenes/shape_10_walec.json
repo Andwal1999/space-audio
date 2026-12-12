@@ -1,5 +1,5 @@
 {
-  "name": "Etap 6: walec (cylinder) 16×16×12 m, wapień, drewniana podłoga",
+  "name": "Etap 6: walec (cylinder) 16×16×12 m, tynk wapienny, widownia na podłodze",
   "sampleRate": 48000,
   "room": {
     "type": "cylinder",
@@ -11,10 +11,10 @@
   },
   "surfaces": {
     "all": {
-      "material": "stone_limestone"
+      "material": "plaster_lime"
     },
     "floor": {
-      "material": "wood_stage_floor"
+      "material": "audience_upholstered"
     }
   },
   "medium": {
