@@ -1,4 +1,5 @@
 #include "SceneParameters.h"
+#include "ui/Strings.h"
 #include "space/materials/MaterialLibrary.h"
 
 namespace spacereverb {
@@ -48,10 +49,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
     auto frac = AudioParameterFloatAttributes().withLabel("%").withStringFromValueFunction(
         [](float v, int) { return String(juce::roundToInt(v * 100.0f)); });
 
-    auto room = std::make_unique<AudioProcessorParameterGroup>("room", "ROOM", "|");
-    room->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::length, 1}, "Length", NormalisableRange<float>(2.0f, 50.0f, 0.01f, 0.5f), 8.0f, metres));
-    room->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::width, 1}, "Width", NormalisableRange<float>(2.0f, 40.0f, 0.01f, 0.5f), 6.0f, metres));
-    room->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::height, 1}, "Height", NormalisableRange<float>(2.0f, 25.0f, 0.01f, 0.5f), 3.5f, metres));
+    auto room = std::make_unique<AudioProcessorParameterGroup>("room", i18n::tr("tab.room"), "|");
+    room->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::length, 1}, i18n::tr(pid::length), NormalisableRange<float>(2.0f, 50.0f, 0.01f, 0.5f), 8.0f, metres));
+    room->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::width, 1}, i18n::tr(pid::width), NormalisableRange<float>(2.0f, 40.0f, 0.01f, 0.5f), 6.0f, metres));
+    room->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::height, 1}, i18n::tr(pid::height), NormalisableRange<float>(2.0f, 25.0f, 0.01f, 0.5f), 3.5f, metres));
 
     // Materials: one choice for all walls, optional override per wall, floor, ceiling, and the
     // layer of the custom porous absorber. Display names are Polish (UTF-8).
@@ -78,22 +79,22 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
     medium->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::humidity, 1}, "Humidity", NormalisableRange<float>(10.0f, 100.0f, 1.0f), 50.0f, AudioParameterFloatAttributes().withLabel("%")));
     medium->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::pressure, 1}, "Pressure", NormalisableRange<float>(50.0f, 200.0f, 0.1f), 101.3f, AudioParameterFloatAttributes().withLabel("kPa")));
 
-    auto src = std::make_unique<AudioProcessorParameterGroup>("source", "SOURCE", "|");
-    src->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::srcX, 1}, "Source X", NormalisableRange<float>(0.05f, 0.95f, 0.001f), 0.25f, frac));
-    src->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::srcY, 1}, "Source Y", NormalisableRange<float>(0.05f, 0.95f, 0.001f), 0.5f, frac));
-    src->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::srcZ, 1}, "Source Z", NormalisableRange<float>(0.05f, 0.95f, 0.001f), 0.45f, frac));
+    auto src = std::make_unique<AudioProcessorParameterGroup>("source", i18n::tr("tab.source"), "|");
+    src->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::srcX, 1}, i18n::tr(pid::srcX), NormalisableRange<float>(0.05f, 0.95f, 0.001f), 0.25f, frac));
+    src->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::srcY, 1}, i18n::tr(pid::srcY), NormalisableRange<float>(0.05f, 0.95f, 0.001f), 0.5f, frac));
+    src->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::srcZ, 1}, i18n::tr(pid::srcZ), NormalisableRange<float>(0.05f, 0.95f, 0.001f), 0.45f, frac));
 
-    auto lis = std::make_unique<AudioProcessorParameterGroup>("listener", "LISTENER", "|");
-    lis->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::lisX, 1}, "Listener X", NormalisableRange<float>(0.05f, 0.95f, 0.001f), 0.7f, frac));
-    lis->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::lisY, 1}, "Listener Y", NormalisableRange<float>(0.05f, 0.95f, 0.001f), 0.5f, frac));
-    lis->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::lisZ, 1}, "Listener Z", NormalisableRange<float>(0.05f, 0.95f, 0.001f), 0.45f, frac));
-    lis->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::spacing, 1}, "Mic spacing (AB)", NormalisableRange<float>(0.0f, 2.0f, 0.01f), 0.4f, metres));
+    auto lis = std::make_unique<AudioProcessorParameterGroup>("listener", i18n::tr("tab.listener"), "|");
+    lis->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::lisX, 1}, i18n::tr(pid::lisX), NormalisableRange<float>(0.05f, 0.95f, 0.001f), 0.7f, frac));
+    lis->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::lisY, 1}, i18n::tr(pid::lisY), NormalisableRange<float>(0.05f, 0.95f, 0.001f), 0.5f, frac));
+    lis->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::lisZ, 1}, i18n::tr(pid::lisZ), NormalisableRange<float>(0.05f, 0.95f, 0.001f), 0.45f, frac));
+    lis->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::spacing, 1}, i18n::tr(pid::spacing), NormalisableRange<float>(0.0f, 2.0f, 0.01f), 0.4f, metres));
 
-    auto mix = std::make_unique<AudioProcessorParameterGroup>("mix", "MIX", "|");
+    auto mix = std::make_unique<AudioProcessorParameterGroup>("mix", i18n::tr("tab.mix"), "|");
     auto db = AudioParameterFloatAttributes().withLabel("dB");
-    mix->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::dry, 1}, "Dry", NormalisableRange<float>(-60.0f, 0.0f, 0.1f), 0.0f, db));
-    mix->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::wet, 1}, "Wet", NormalisableRange<float>(-60.0f, 12.0f, 0.1f), -6.0f, db));
-    mix->addChild(std::make_unique<AudioParameterChoice>(ParameterID{pid::quality, 1}, "Simulation quality", StringArray{"Draft", "Full"}, 1));
+    mix->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::dry, 1}, i18n::tr(pid::dry), NormalisableRange<float>(-60.0f, 0.0f, 0.1f), 0.0f, db));
+    mix->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::wet, 1}, i18n::tr(pid::wet), NormalisableRange<float>(-60.0f, 12.0f, 0.1f), -6.0f, db));
+    mix->addChild(std::make_unique<AudioParameterChoice>(ParameterID{pid::quality, 1}, i18n::tr(pid::quality), StringArray{i18n::tr("Draft"), i18n::tr("Full")}, 1));
 
     l.add(std::move(room), std::move(mats), std::move(medium), std::move(src), std::move(lis), std::move(mix));
     return l;
