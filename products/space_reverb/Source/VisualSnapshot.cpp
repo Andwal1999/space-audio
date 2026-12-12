@@ -46,13 +46,15 @@ VisualSnapshotPtr makeVisualSnapshot(const space::SceneDesc& scene, const space:
 
     s->decay = space::analyseDecay(ir, fs);
 
-    // Schroeder frequency from the computed T30 at 500 Hz (fallback: 1 kHz), then the analytic modes below it.
+    // Schroeder frequency from the computed T30 at 500 Hz (fallback: 1 kHz).
     double t60 = s->decay[3].t30S;
     if (!(t60 > 0.0)) t60 = s->decay[4].t30S;
-    if (t60 > 0.0 && result.medium.speedOfSound.value > 0.0) {
-        s->schroederHz = space::schroederFrequency(t60, scene.room.volume());
-        const double maxF = std::clamp(s->schroederHz, 40.0, 300.0);
-        s->modes = space::shoeboxModes(scene.room, result.medium.speedOfSound.value, maxF);
+    if (t60 > 0.0) s->schroederHz = space::schroederFrequency(t60, scene.room.volume());
+    // The modes that are really in the sound: those of the wave model below the crossover.
+    s->crossoverHz = result.crossoverHz;
+    for (const auto& m : result.modes) {
+        if (m.mode.frequencyHz > result.crossoverHz) break;
+        s->modes.push_back(m.mode);
     }
     return s;
 }

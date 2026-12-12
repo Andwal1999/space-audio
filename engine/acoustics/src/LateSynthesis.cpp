@@ -7,6 +7,8 @@
 
 namespace space {
 
+namespace { constexpr double kLateTransition = 0.2; }
+
 std::vector<double> synthesizeLate(const EnergyHistogram& hist, double fs, std::size_t length,
                                    double volume, double c, std::uint64_t seed, double maxDensity) {
     std::vector<double> out(length, 0.0);
@@ -50,13 +52,33 @@ std::vector<double> synthesizeLate(const EnergyHistogram& hist, double fs, std::
         }
         return o;
     };
+    // The target envelope is smoothed over a window that grows with time, 10 % of t (at least 10 ms).
+    // Late in the decay only few rays still reach the receiver, and a handful of long-lived ones
+    // (e.g. sound running parallel to an absorbing ceiling, met only at grazing incidence) carry most of
+    // the energy: the raw histogram then shows isolated spikes that would be heard as steps in the
+    // decay. A real diffuse tail decays smoothly. For an exponential decay of rate a (Np/s) a centred
+    // window of width W only scales the level by sinh(aW/2)/(aW/2): with W = 0.1 t this changes T30 by
+    // well under 1 % (docs/adr/0004-late-synthesis.md).
+    auto smoothGrowing = [&](const std::vector<double>& v) {
+        std::vector<double> prefix(v.size() + 1, 0.0);
+        for (std::size_t i = 0; i < v.size(); ++i) prefix[i + 1] = prefix[i] + v[i];
+        std::vector<double> o(v.size(), 0.0);
+        for (std::size_t i = 0; i < v.size(); ++i) {
+            const double t = (static_cast<double>(i) + 0.5) * binW;
+            const double half = std::max(0.005, 0.05 * t);
+            auto h = static_cast<std::size_t>(std::lround(half / binW));
+            h = std::min({h, i, v.size() - 1 - i}); // symmetric window: no bias from a one-sided slope
+            o[i] = std::max(0.0, (prefix[i + h + 1] - prefix[i - h]) / static_cast<double>(2 * h + 1));
+        }
+        return o;
+    };
     std::vector<double> target(numBins);
-    const auto bandSignals = BandFilterBank::split(seq, fs); // one forward FFT, nine inverse
+    const auto bandSignals = BandFilterBank::split(seq, fs, kLateTransition); // one forward FFT, nine inverse
     for (std::size_t b = 0; b < kNumBands; ++b) {
         bool any = false;
         for (const auto& e : hist.bins) if (e[b] > 0.0) { any = true; break; }
         if (!any) continue;
-        const double share = BandFilterBank::whiteNoiseEnergyFraction(b, fs);
+        const double share = BandFilterBank::whiteNoiseEnergyFraction(b, fs, kLateTransition);
         const auto& filtered = bandSignals[b];
         std::vector<double> bandEnergy(numBins, 0.0);
         for (std::size_t n = 0; n < length; ++n) {
@@ -64,7 +86,7 @@ std::vector<double> synthesizeLate(const EnergyHistogram& hist, double fs, std::
             if (bin < numBins) bandEnergy[bin] += filtered[n] * filtered[n];
         }
         for (std::size_t i = 0; i < numBins; ++i) target[i] = hist.bins[i][b] * share;
-        const auto ts = smooth(target), es = smooth(bandEnergy);
+        const auto ts = smoothGrowing(target), es = smooth(bandEnergy);
         std::vector<double> gain(numBins, 0.0);
         for (std::size_t i = 0; i < numBins; ++i) gain[i] = es[i] > 0.0 ? std::sqrt(ts[i] / es[i]) : 0.0;
         // Linear interpolation of the gain between bin centres avoids steps at bin edges.

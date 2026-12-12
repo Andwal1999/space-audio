@@ -1,6 +1,6 @@
 #pragma once
 #include "space/acoustics/ImageSource.h"
-#include "space/acoustics/Modes.h"
+#include "space/acoustics/ModalModel.h"
 #include "space/acoustics/RayTracer.h"
 #include "space/acoustics/Scene.h"
 #include <string>
@@ -10,9 +10,10 @@ namespace space {
 
 struct ReceiverResult {
     std::string name;
-    std::vector<double> early;      ///< image-source part
-    std::vector<double> late;       ///< ray-traced, synthesised part
-    std::vector<double> ir;         ///< early + late
+    std::vector<double> modal;      ///< wave model (room modes), low-passed at the crossover; empty without the wave model
+    std::vector<double> early;      ///< image-source part (high-passed at the crossover when the wave model is on)
+    std::vector<double> late;       ///< ray-traced, synthesised part (high-passed likewise)
+    std::vector<double> ir;         ///< modal + early + late
     std::vector<Arrival> arrivals;
     EnergyHistogram histogram;
 };
@@ -24,6 +25,9 @@ struct SimulationResult {
     double lengthS = 0;
     std::vector<ReceiverResult> receivers;
     RayTraceStats rayStats;
+    double crossoverHz = 0;         ///< wave/geometric crossover used; 0 = geometric model only
+    double maxModeHz = 0;           ///< highest mode frequency included in the mode sum
+    std::vector<DampedMode> modes;  ///< modes used (with damping), sorted by frequency
     double elapsedS = 0;
     std::vector<std::string> warnings;
 };
