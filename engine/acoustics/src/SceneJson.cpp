@@ -1,3 +1,4 @@
+#include <cmath>
 #include "space/acoustics/Scene.h"
 #include "space/materials/MaterialLibrary.h"
 #include <nlohmann/json.hpp>
@@ -44,8 +45,21 @@ SceneDesc sceneFromJson(const std::string& text) {
     if (s.sampleRate < 8000 || s.sampleRate > 384000) throw std::runtime_error("sampleRate must be 8000..384000");
 
     const json& room = j.at("room");
-    if (room.value("type", "shoebox") != "shoebox") throw std::runtime_error("room.type: only 'shoebox' exists in stage 2");
+    s.shape.kind = geometry::shapeFromString(room.value("type", std::string("shoebox")));
     s.room.size = readVec3(room.at("dimensions"), "room.dimensions");
+    if (room.contains("shape")) {
+        const json& sh = room.at("shape");
+        s.shape.cornerRadiusM = sh.value("cornerRadiusM", s.shape.cornerRadiusM);
+        s.shape.splayDeg = sh.value("splayDeg", s.shape.splayDeg);
+        s.shape.ceilingTiltDeg = sh.value("ceilingTiltDeg", s.shape.ceilingTiltDeg);
+        s.shape.vaultFraction = sh.value("vaultFraction", s.shape.vaultFraction);
+        s.shape.curvature = sh.value("curvature", s.shape.curvature);
+        if (s.shape.cornerRadiusM < 0) throw std::runtime_error("room.shape.cornerRadiusM must be >= 0");
+        if (s.shape.vaultFraction < 0 || s.shape.vaultFraction > 0.9) throw std::runtime_error("room.shape.vaultFraction must be 0..0.9");
+        if (s.shape.curvature < 0 || s.shape.curvature > 1) throw std::runtime_error("room.shape.curvature must be 0..1");
+        if (std::abs(s.shape.splayDeg) > 20) throw std::runtime_error("room.shape.splayDeg must be -20..20");
+        if (std::abs(s.shape.ceilingTiltDeg) > 30) throw std::runtime_error("room.shape.ceilingTiltDeg must be -30..30");
+    }
     if (s.room.size.x <= 0 || s.room.size.y <= 0 || s.room.size.z <= 0) throw std::runtime_error("room.dimensions must be positive");
 
     if (j.contains("surfaces")) {
@@ -134,6 +148,10 @@ SceneDesc sceneFromJson(const std::string& text) {
         sim.histogramBinS = m.value("histogramBinS", sim.histogramBinS);
         sim.seed = m.value("seed", sim.seed);
         sim.threads = m.value("threads", sim.threads);
+        sim.waveModel = m.value("waveModel", sim.waveModel);
+        sim.crossoverHz = m.value("crossoverHz", sim.crossoverHz);
+        if (sim.crossoverHz != 0.0 && (sim.crossoverHz < 20.0 || sim.crossoverHz > 1000.0))
+            throw std::runtime_error("crossoverHz must be 0 (automatic) or 20..1000 Hz");
         if (sim.imageSourceOrder < 0 || sim.imageSourceOrder > 30) throw std::runtime_error("imageSourceOrder must be 0..30");
         if (sim.rayCount < 0) throw std::runtime_error("rays must be >= 0");
     }
@@ -144,7 +162,11 @@ std::string sceneToJson(const SceneDesc& s) {
     json j;
     j["name"] = s.name;
     j["sampleRate"] = s.sampleRate;
-    j["room"] = {{"type", "shoebox"}, {"dimensions", writeVec3(s.room.size)}};
+    j["room"] = {{"type", geometry::toString(s.shape.kind)}, {"dimensions", writeVec3(s.room.size)}};
+    if (s.shape.kind != geometry::ShapeKind::Box)
+        j["room"]["shape"] = {{"cornerRadiusM", s.shape.cornerRadiusM}, {"splayDeg", s.shape.splayDeg},
+                              {"ceilingTiltDeg", s.shape.ceilingTiltDeg}, {"vaultFraction", s.shape.vaultFraction},
+                              {"curvature", s.shape.curvature}};
     json surf;
     for (int k = 0; k < 6; ++k) {
         if (const auto& def = s.materials[k]) {
@@ -172,7 +194,8 @@ std::string sceneToJson(const SceneDesc& s) {
     const auto& sim = s.simulation;
     j["simulation"] = {{"imageSourceOrder", sim.imageSourceOrder}, {"rays", sim.rayCount}, {"maxTimeS", sim.maxTimeS},
                        {"receiverRadiusM", sim.receiverRadiusM}, {"histogramBinS", sim.histogramBinS},
-                       {"seed", sim.seed}, {"threads", sim.threads}};
+                       {"seed", sim.seed}, {"threads", sim.threads},
+                       {"waveModel", sim.waveModel}, {"crossoverHz", sim.crossoverHz}};
     return j.dump(2);
 }
 

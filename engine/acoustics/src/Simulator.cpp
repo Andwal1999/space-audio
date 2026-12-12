@@ -2,6 +2,7 @@
 #include "space/acoustics/Analysis.h"
 #include "space/acoustics/LateSynthesis.h"
 #include "space/materials/Resolve.h"
+#include "space/geometry/RoomShape.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -68,13 +69,34 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
     // Work on a copy whose room holds the materials resolved for this medium.
     SceneDesc scene = sceneIn;
     scene.room = resolveRoom(sceneIn, res.medium, &res.warnings);
+    scene.room.size = geometry::effectiveSize(scene.shape.kind, scene.room.size);
     res.room = scene.room;
     const double fs = scene.sampleRate;
     const auto& sim = scene.simulation;
 
-    if (!scene.room.contains(scene.source.position)) throw std::runtime_error("source must be inside the room");
+    // Stage 6: shapes other than the rectangular box are simulated on their mesh.
+    if (!geometry::isRectangular(scene.shape)) res.mesh = geometry::buildRoomMesh(scene.shape, scene.room.size);
+    const geometry::RoomMesh* mesh = res.mesh.get();
+    std::array<double, 6> slotAreas{};
+    if (mesh) {
+        res.volume = mesh->volume();
+        res.surfaceArea = mesh->totalArea();
+        slotAreas = mesh->slotAreas();
+    } else {
+        res.volume = scene.room.volume();
+        res.surfaceArea = scene.room.totalSurfaceArea();
+        for (int k = 0; k < 6; ++k) slotAreas[static_cast<std::size_t>(k)] = scene.room.surfaceArea(k);
+    }
+    auto inside = [&](const Vec3& p) { return mesh ? mesh->contains(p) : scene.room.contains(p); };
+    auto wallDistance = [&](const Vec3& p) {
+        if (mesh) return mesh->distanceToSurface(p);
+        const Vec3 L = scene.room.size;
+        return std::min({p.x, p.y, p.z, L.x - p.x, L.y - p.y, L.z - p.z});
+    };
+
+    if (!inside(scene.source.position)) throw std::runtime_error("source must be inside the room");
     for (const auto& r : scene.receivers)
-        if (!scene.room.contains(r.position)) throw std::runtime_error("receiver '" + r.name + "' must be inside the room");
+        if (!inside(r.position)) throw std::runtime_error("receiver '" + r.name + "' must be inside the room");
 
     if (!res.medium.propagates) {
         // Vacuum (or invalid state): exact silence on the simulated path. No fake reverb.
@@ -99,7 +121,7 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
     if (automaticLength) {
         double tmax = 0.0;
         for (std::size_t b = 0; b < kNumBands; ++b)
-            tmax = std::max({tmax, eyringT60(scene.room, res.medium, b), axialDecayBoundT60(scene.room, res.medium, b)});
+            tmax = std::max({tmax, eyringT60(res.volume, slotAreas, scene.room, res.medium, b), axialDecayBoundT60(scene.room, res.medium, b)});
         traceLength = std::clamp(1.2 * tmax + 0.1, kMinIrLengthS, kMaxIrLengthS);
     }
 
@@ -107,19 +129,20 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
     if (radius <= 0.0) {
         // Automatic: volume/ray-count rule, but never larger than 1 m or 90 % of the distance
         // from any receiver to the nearest surface (the detector must stay inside the room).
-        radius = std::min(automaticReceiverRadius(scene.room.volume(), sim.rayCount), 1.0);
-        for (const auto& r : scene.receivers) {
-            const Vec3 p = r.position, L = scene.room.size;
-            const double dWall = std::min({p.x, p.y, p.z, L.x - p.x, L.y - p.y, L.z - p.z});
-            radius = std::min(radius, 0.9 * dWall);
-        }
+        radius = std::min(automaticReceiverRadius(res.volume, sim.rayCount), 1.0);
+        for (const auto& r : scene.receivers) radius = std::min(radius, 0.9 * wallDistance(r.position));
         radius = std::max(radius, 0.05);
     }
     for (const auto& r : scene.receivers)
-        if (!scene.room.contains(r.position, radius))
+        if (wallDistance(r.position) < radius)
             res.warnings.push_back("Receiver '" + r.name + "' is closer to a wall than the detector radius; late energy near it is less accurate.");
 
-    const auto histograms = traceRays(scene, res.medium, traceLength, radius, sim.imageSourceOrder, &res.rayStats);
+    std::vector<std::vector<Arrival>> curvedEchoes;
+    const auto histograms = mesh ? traceRaysMesh(scene, *mesh, res.medium, traceLength, radius, sim.imageSourceOrder, &res.rayStats,
+                                                 &curvedEchoes)
+                                 : traceRays(scene, res.medium, traceLength, radius, sim.imageSourceOrder, &res.rayStats);
+    if (res.rayStats.lostRays > sim.rayCount / 1000)
+        res.warnings.push_back("Some rays left the room mesh through numerical gaps; the late energy may be slightly low.");
 
     double length = traceLength;
     if (automaticLength) {
@@ -134,8 +157,7 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         else if (traceLength >= kMaxIrLengthS)
             res.warnings.push_back("The decay is longer than the 15 s impulse-response limit; the tail is cut at 15 s.");
     }
-    res.lengthS = length;
-    const auto n = static_cast<std::size_t>(std::ceil(length * fs));
+    const auto nGeo = static_cast<std::size_t>(std::ceil(length * fs));
 
     // Receivers are independent: render them in parallel.
     res.receivers.resize(scene.receivers.size());
@@ -143,19 +165,107 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         const auto& r = scene.receivers[i];
         ReceiverResult& rr = res.receivers[i];
         rr.name = r.name;
-        rr.arrivals = computeImageSources(scene.room, res.medium, scene.source.position, r.position, sim.imageSourceOrder);
-        rr.early = renderArrivals(rr.arrivals, fs, n);
+        rr.arrivals = mesh ? computeMeshImageSources(*mesh, scene.room.surfaces, res.medium, scene.source.position, r.position,
+                                                     sim.imageSourceOrder)
+                           : computeImageSources(scene.room, res.medium, scene.source.position, r.position, sim.imageSourceOrder);
+        if (mesh && i < curvedEchoes.size()) {
+            // Echoes from curved surfaces (ray-traced, coherent): rendered as impulses with the image sources.
+            auto all = rr.arrivals;
+            all.insert(all.end(), curvedEchoes[i].begin(), curvedEchoes[i].end());
+            rr.early = renderArrivals(all, fs, nGeo);
+        } else {
+            rr.early = renderArrivals(rr.arrivals, fs, nGeo);
+        }
         rr.histogram = histograms[i];
         // Different seed per receiver: spaced microphones see decorrelated diffuse fields.
-        rr.late = synthesizeLate(rr.histogram, fs, n, scene.room.volume(), res.medium.speedOfSound.value,
+        rr.late = synthesizeLate(rr.histogram, fs, nGeo, res.volume, res.medium.speedOfSound.value,
                                  sim.seed * 7919u + i);
-        rr.ir.resize(n);
-        for (std::size_t k = 0; k < n; ++k) rr.ir[k] = rr.early[k] + rr.late[k];
     };
     std::vector<std::future<void>> jobs;
     for (std::size_t i = 1; i < scene.receivers.size(); ++i) jobs.push_back(std::async(std::launch::async, renderReceiver, i));
     renderReceiver(0);
     for (auto& j : jobs) j.get();
+
+    std::size_t n = nGeo;
+    // Wave model room: the room itself, or for other shapes an equivalent box (same volume, same proportions
+    // as the bounding box, same materials): an approximation of mode density and decay, not of the exact
+    // mode frequencies and shapes of that geometry (docs/adr/0007).
+    ShoeboxRoom modalRoom = scene.room;
+    Vec3 modalOrigin{}, modalScale{1, 1, 1};
+    if (mesh) {
+        const Vec3 bb = mesh->boundsMax() - mesh->boundsMin();
+        const double k = std::cbrt(res.volume / (bb.x * bb.y * bb.z));
+        modalRoom.size = bb * k;
+        modalOrigin = mesh->boundsMin();
+        modalScale = {k, k, k};
+    }
+    auto toModal = [&](const Vec3& p) {
+        const Vec3 q = p - modalOrigin;
+        return Vec3{q.x * modalScale.x, q.y * modalScale.y, q.z * modalScale.z};
+    };
+    if (sim.waveModel) {
+        if (mesh) {
+            res.modesApproximate = true;
+            res.warnings.push_back("Room modes of this shape are approximated by an equivalent box of the same volume and proportions.");
+        }
+        // Hybrid model (stage 5, docs/adr/0006): room modes below the crossover, geometric model above.
+        // Amplitude-complementary zero-phase crossover: modal * low + geometric * high.
+        const Crossover xo{sim.crossoverHz > 0.0 ? sim.crossoverHz : automaticCrossoverHz(modalRoom, res.medium), 0.5};
+        res.crossoverHz = xo.frequencyHz;
+        const double c = res.medium.speedOfSound.value;
+        // Low-frequency modes can ring longer than the geometric tail (e.g. axial modes between hard walls):
+        // render them over their own decay and cut where the whole response has decayed by 60 dB.
+        std::size_t nModal = nGeo;
+        if (automaticLength) {
+            double slowest = 0.0;
+            for (const auto& m : dampedShoeboxModes(modalRoom, res.medium, xo.lowPassEdgeHz())) slowest = std::max(slowest, m.t60S());
+            const double lm = std::clamp(1.1 * slowest + 0.05, length, kMaxIrLengthS);
+            nModal = std::max(nGeo, static_cast<std::size_t>(std::ceil(lm * fs)));
+        }
+        res.maxModeHz = chooseMaxModeHz(modalRoom, c, xo, fs, nModal, scene.receivers.size());
+        res.modes = dampedShoeboxModes(modalRoom, res.medium, res.maxModeHz);
+        std::vector<Vec3> positions;
+        for (const auto& r : scene.receivers) positions.push_back(toModal(r.position));
+        auto modal = renderModalLowpass(res.modes, modalRoom, res.medium, toModal(scene.source.position), positions, fs, nModal, xo,
+                                        sim.threads);
+        for (std::size_t i = 0; i < res.receivers.size(); ++i) {
+            auto& rr = res.receivers[i];
+            rr.early = highPass(rr.early, fs, xo);
+            rr.late = highPass(rr.late, fs, xo);
+            rr.modal = std::move(modal[i]);
+        }
+        if (automaticLength && nModal > nGeo) {
+            // Cut 50 ms after the point where the energy still to come is 60 dB below the total (worst receiver).
+            std::size_t cut = nGeo;
+            for (const auto& rr : res.receivers) {
+                double total = 0.0;
+                for (std::size_t k = 0; k < nGeo; ++k) total += rr.early[k] * rr.early[k] + rr.late[k] * rr.late[k];
+                for (double v : rr.modal) total += v * v;
+                const double threshold = total * 1e-6;
+                double remaining = 0.0;
+                std::size_t k = nModal;
+                while (k > nGeo) {
+                    const double v = rr.modal[k - 1];
+                    if (remaining + v * v > threshold) break;
+                    remaining += v * v;
+                    --k;
+                }
+                cut = std::max(cut, k);
+            }
+            n = std::min(nModal, cut + static_cast<std::size_t>(0.05 * fs));
+            if (n > nGeo && n >= static_cast<std::size_t>(kMaxIrLengthS * fs) - 1)
+                res.warnings.push_back("The decay is longer than the 15 s impulse-response limit; the tail is cut at 15 s.");
+        }
+        for (auto& rr : res.receivers) rr.modal.resize(n, 0.0);
+    }
+
+    res.lengthS = static_cast<double>(n) / fs;
+    for (auto& rr : res.receivers) {
+        rr.early.resize(n, 0.0);
+        rr.late.resize(n, 0.0);
+        rr.ir.resize(n);
+        for (std::size_t k = 0; k < n; ++k) rr.ir[k] = rr.early[k] + rr.late[k] + (rr.modal.empty() ? 0.0 : rr.modal[k]);
+    }
 
     res.elapsedS = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     return res;

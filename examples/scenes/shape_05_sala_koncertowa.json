@@ -1,0 +1,60 @@
+{
+  "name": "Etap 6: sala_koncertowa (concert_hall) 36×22×17 m, tynk wapienny, widownia na podłodze",
+  "sampleRate": 48000,
+  "room": {
+    "type": "concert_hall",
+    "dimensions": [
+      36,
+      22,
+      17
+    ],
+    "shape": {
+      "vaultFraction": 0.15,
+      "curvature": 1.0
+    }
+  },
+  "surfaces": {
+    "all": {
+      "material": "plaster_lime"
+    },
+    "floor": {
+      "material": "audience_upholstered"
+    }
+  },
+  "medium": {
+    "type": "air",
+    "temperatureC": 20,
+    "pressureKPa": 101.325,
+    "humidityPercent": 50
+  },
+  "source": {
+    "position": [
+      10.799999999999999,
+      11.0,
+      1.6
+    ]
+  },
+  "receivers": [
+    {
+      "name": "L",
+      "position": [
+        22.32,
+        11.2,
+        1.6
+      ]
+    },
+    {
+      "name": "R",
+      "position": [
+        22.32,
+        10.8,
+        1.6
+      ]
+    }
+  ],
+  "simulation": {
+    "imageSourceOrder": 3,
+    "rays": 30000,
+    "seed": 1
+  }
+}

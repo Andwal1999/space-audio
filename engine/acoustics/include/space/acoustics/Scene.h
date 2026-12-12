@@ -3,6 +3,7 @@
 #include "space/physics/Medium.h"
 #include "space/materials/Material.h"
 #include "space/physics/ShoeboxRoom.h"
+#include "space/geometry/RoomShape.h"
 #include <array>
 #include <optional>
 #include <cstdint>
@@ -30,6 +31,8 @@ struct SimulationSettings {
     double histogramBinS = 0.001;  ///< time resolution of the energy histogram
     std::uint64_t seed = 1;        ///< same seed -> identical IR
     int threads = 0;               ///< 0 = hardware concurrency
+    bool waveModel = true;         ///< stage 5: room modes below the crossover (hybrid model); false = geometric only
+    double crossoverHz = 0.0;      ///< wave/geometric crossover; 0 = automatic (twice the Schroeder frequency, 60..250 Hz)
 };
 
 /**
@@ -39,7 +42,14 @@ struct SimulationSettings {
 struct SceneDesc {
     std::string name = "untitled";
     double sampleRate = 48000.0;
+    /**
+     * room.size holds the bounding dimensions (length x, width y, total height z) and room.surfaces the
+     * six material slots. For shapes other than the box (stage 6, `shape`), the slots are assigned to the
+     * triangles of the room mesh by the direction of their inward normal: floor, ceiling (also vaults,
+     * domes, soffits) and the four wall directions (space/geometry/RoomMesh.h).
+     */
     ShoeboxRoom room;
+    geometry::RoomShape shape;
     /**
      * Material of each surface (same order as ShoeboxRoom::surfaces). When set, it replaces the
      * explicit coefficients in room.surfaces: the simulation resolves it for the current medium

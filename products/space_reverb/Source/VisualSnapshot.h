@@ -36,9 +36,16 @@ struct VisualSnapshot {
     std::vector<float> edcDb;
     std::array<space::DecayParameters, space::kNumBands> decay{};
 
-    /** Analytic rigid-wall room modes up to ~ the Schroeder frequency (shown as information only). */
+    /** Room modes rendered by the wave model, up to the crossover frequency (empty without the wave model). */
     std::vector<space::RoomMode> modes;
+    double crossoverHz = 0;
     double schroederHz = 0;
+    bool modesApproximate = false;    ///< modes of an equivalent box (room shapes other than the box)
+
+    /** Stage 6: simulated room shape. */
+    std::shared_ptr<const space::geometry::RoomMesh> mesh;  ///< null for the rectangular box
+    double volume = 0;                ///< m^3
+    double surfaceArea = 0;           ///< m^2
 };
 
 using VisualSnapshotPtr = std::shared_ptr<const VisualSnapshot>;

@@ -61,11 +61,13 @@ void ResponseView::paint(juce::Graphics& g) {
     }
     if (advanced && !snapshot->modes.empty()) {
         auto line = r.removeFromBottom(18);
-        juce::String m = tr("resp.modes") + " ";
+        juce::String m = tr(snapshot->modesApproximate ? "resp.modes.approx" : "resp.modes").replace("%1", num(snapshot->crossoverHz, 0)) + " ";
         const int n = juce::jmin(6, static_cast<int>(snapshot->modes.size()));
         for (int i = 0; i < n; ++i) {
             const auto& md = snapshot->modes[static_cast<std::size_t>(i)];
-            m << num(md.frequencyHz, 1) << " Hz (" << md.nx << "," << md.ny << "," << md.nz << ")" << (i + 1 < n ? ", " : "");
+            m << num(md.frequencyHz, 1) << " Hz";
+            if (!snapshot->modesApproximate) m << " (" << md.nx << "," << md.ny << "," << md.nz << ")";
+            m << (i + 1 < n ? ", " : "");
         }
         if (static_cast<int>(snapshot->modes.size()) > n) m << " …";
         g.setColour(colours::textDim);

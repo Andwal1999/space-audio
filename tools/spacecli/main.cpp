@@ -166,6 +166,11 @@ int main(int argc, char** argv) {
         writeWavFloat32((out / "ir.wav").string(), ir, static_cast<int>(fs_));
         writeWavFloat32((out / "ir_early.wav").string(), early, static_cast<int>(fs_));
         writeWavFloat32((out / "ir_late.wav").string(), late, static_cast<int>(fs_));
+        if (r.crossoverHz > 0.0) {
+            std::vector<std::vector<double>> modal;
+            for (const auto& rr : r.receivers) modal.push_back(rr.modal);
+            writeWavFloat32((out / "ir_modal.wav").string(), modal, static_cast<int>(fs_));
+        }
         std::ofstream(out / "report.md") << spacecli::reportMarkdown(scene, r);
         std::ofstream(out / "report.json") << spacecli::reportJson(scene, r);
 
