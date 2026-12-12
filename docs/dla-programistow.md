@@ -1,0 +1,110 @@
+# SPACE – dokumentacja dla programistów
+
+Krótki przewodnik po repozytorium: jak jest zbudowane, jak je zbudować, jak dodać parametr i jak wydać instalator.
+Szczegóły architektury: [architecture.md](architecture.md) i decyzje w [adr/](adr/).
+
+## Struktura repozytorium
+
+```
+engine/                 silnik fizyczny, C++20, BEZ JUCE (współdzielony z przyszłym SPACE DELAY)
+  core/                 wektory, pasma oktawowe, FFT (pocketfft), bank filtrów, WAV, etykiety wiarygodności
+  physics/              ośrodek: powietrze ISO 9613-1, gazy i mieszaniny, próżnia; geometria sali
+  materials/            biblioteka materiałów (data/materials/builtin.json wkompilowany w kod), modele kąta i ośrodka
+  acoustics/            scena (SceneDesc, JSON), źródła pozorne, ray tracing, synteza późnego pogłosu, mody, analiza
+  render/               splot bez latencji (partycjonowany), plany FFT
+products/space_reverb/  wtyczka JUCE (VST3 + Standalone)
+  Source/               procesor, parametry (SceneParameters), wątek symulacji (SimulationWorker), edytor
+  Source/ui/            interfejs: Strings (wszystkie teksty, PL/EN), ControlPanel, RoomView3D, ResponseView, Theme
+  Tests/                PluginSmokeTest (bez GUI), EditorSnapshot (zrzuty ekranu PNG)
+tools/spacecli/         narzędzie wiersza poleceń: render sceny, tabela materiałów, właściwości ośrodka
+tools/docs/             budowanie instrukcji użytkownika (HTML) i odświeżanie zrzutów
+tools/reference/        skrypty danych referencyjnych (CoolProp) do testów
+tests/                  testy silnika (ctest)
+data/                   dane instalowane jako „Biblioteka” (materiały; kolejne katalogi trafią do instalatora same)
+examples/scenes/        przykładowe sceny JSON (też instalowane do biblioteki)
+installer/              skrypt Inno Setup instalatora Windows
+docs/instrukcja/        źródła instrukcji użytkownika (Markdown, po polsku) + img/
+docs/reports/           raporty etapów (pomiary, odsłuch)
+```
+
+Zasada: `engine/` nie zna JUCE ani GUI. Wtyczka zamienia parametry na `SceneDesc`, silnik liczy odpowiedź impulsową
+w wątku roboczym, wątek audio tylko splata i miksuje (bez alokacji, bez blokad).
+
+## Budowanie
+
+Wymagania: CMake ≥ 3.22, kompilator C++20 (Visual Studio 2022 na Windows, GCC 13+/Clang 16+ na Linuksie), git
+(JUCE 9.0.7 pobierany automatycznie; można wskazać własną kopię przez `-DSPACE_JUCE_DIR=...`).
+
+Silnik i testy:
+
+```
+cmake --preset linux-release            # Windows: cmake --preset windows-x64
+cmake --build build/linux-release -j
+ctest --test-dir build/linux-release --output-on-failure
+```
+
+Wtyczka (Windows):
+
+```
+cmake --preset windows-x64 -DSPACE_BUILD_PLUGIN=ON
+cmake --build build/windows-x64 --config Release -j
+```
+
+Wynik: `build/windows-x64/products/space_reverb/SpaceReverb_artefacts/Release/VST3/SPACE REVERB.vst3` i `Standalone/SPACE REVERB.exe`.
+Na Windows runtime MSVC jest linkowany statycznie, więc użytkownik nie potrzebuje pakietu Visual C++ Redistributable.
+
+Linux (wtyczka, zrzuty): potrzebne pakiety `libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libfreetype-dev
+libasound2-dev libfontconfig1-dev libgl1-mesa-dev` oraz `xvfb` do zrzutów.
+
+## Dodawanie parametru wtyczki
+
+1. **Identyfikator:** dodaj stałą w `namespace pid` w `products/space_reverb/Source/SceneParameters.h`.
+2. **Definicja:** dodaj parametr w `createParameterLayout()` (`SceneParameters.cpp`) we właściwej grupie
+   (zakres, wartość domyślna, jednostka). Nazwa wyświetlana w DAW: `i18n::tr(pid::...)`.
+   Nie zmieniaj identyfikatorów ani wersji istniejących parametrów bez potrzeby: od nich zależy zgodność zapisanych projektów.
+3. **Fizyka:** jeśli parametr zmienia scenę, dopisz jego id do `sceneParameterIds()` (wtedy zmiana uruchamia nową symulację)
+   i użyj go w `buildScene()` / funkcjach pomocniczych w `SceneParameters.cpp`.
+4. **Interfejs:** dodaj wiersz `{pid::..., zaawansowany?}` w tablicy `defs` w `ui/ControlPanel.cpp` (zakładka = sekcja).
+   Jednostkę suwaka ustawia `textFromValueFunction` w tym samym pliku.
+5. **Teksty:** w `ui/Strings.cpp` dodaj wpisy `{"<id>", "English", "Polski"}` i `{"help.<id>", "...", "..."}`.
+   Wartości list wyboru tłumaczy `trName`. Wszystkie teksty widoczne dla użytkownika muszą być po polsku.
+6. **Instrukcja:** opisz parametr w tabeli odpowiedniej zakładki w `docs/instrukcja/04-zakladki.md`.
+7. **Zrzuty:** jeśli zmienił się wygląd, odśwież `docs/instrukcja/img` (`tools/docs/update_screenshots.sh`).
+8. **Test:** `SpaceReverbSmokeTest` musi przejść; dla nowej fizyki dodaj test w `tests/`.
+
+## Nowe dane biblioteki
+
+Materiały: `data/materials/builtin.json` (opis pól i źródeł: [materials.md](materials.md), ADR 0005), tabela w dokumentacji:
+`spacecli materials > docs/materials.md`. Wszystko w `data/` instalator kopiuje do
+`C:\ProgramData\SPACE\SPACE REVERB\Biblioteka` bez zmian w skrypcie instalatora (np. przyszłe `data/presets/`).
+
+## CI i instalator
+
+`.github/workflows/ci.yml`:
+
+- **engine-linux:** budowanie, testy, render przykładowych scen.
+- **windows:** silnik + wtyczka, testy, smoke test, zrzuty ekranu, pluginval (poziom 5), instrukcja HTML, instalator
+  Inno Setup, test instalatora (cicha instalacja, sprawdzenie plików, odinstalowanie). Artefakty:
+  `SPACE-REVERB-instalator` (plik .exe) i `SPACE-REVERB-windows-x64` (pliki wtyczki, spacecli, zrzuty).
+
+Minuty Windows w GitHub są ograniczone, dlatego CI uruchamia się tylko dla pull requestów, gałęzi `main`, tagów `v*`
+i ręcznie (*Actions → CI → Run workflow*), a nie przy każdym pushu gałęzi roboczej.
+
+**Wydanie wersji:** podnieś `project(SPACE VERSION x.y.z)` w `CMakeLists.txt` (to także wersja wtyczki i instalatora),
+scal do `main`, potem utwórz tag `vX.Y.Z` na `main`. CI zbuduje instalator i opublikuje go jako GitHub Release.
+
+Instalator lokalnie (Windows, Inno Setup 6):
+
+```
+python tools/docs/build_manual.py build/manual/instrukcja.html --version 0.2.0
+"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.2.0 installer\space_reverb.iss
+```
+
+Wynik: `build/installer/SPACE-REVERB-<wersja>-Windows-x64-instalator.exe`. `AppId` w skrypcie jest stały (aktualizacje
+nadpisują poprzednią instalację): nie zmieniaj go. Instalator nie jest podpisany cyfrowo; podpis (certyfikat code signing,
+`SignTool` w Inno Setup) można dodać później bez zmian w reszcie.
+
+## Instrukcja użytkownika
+
+Źródła: `docs/instrukcja/NN-*.md`, zasady aktualizacji w [instrukcja/README.md](instrukcja/README.md).
+Budowanie: `pip install markdown` i `python3 tools/docs/build_manual.py build/manual/instrukcja.html`.

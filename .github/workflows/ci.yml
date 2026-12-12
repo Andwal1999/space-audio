@@ -1,8 +1,13 @@
 name: CI
 
+# Windows minutes are limited: build on pull requests, on main, on version tags and on demand,
+# not on every push to a feature branch (that duplicated every PR build).
 on:
   push:
+    branches: [main]
+    tags: ['v*']
   pull_request:
+  workflow_dispatch:
 
 jobs:
   engine-linux:
@@ -29,8 +34,14 @@ jobs:
 
   windows:
     runs-on: windows-2022
+    permissions:
+      contents: write   # gh release create on version tags
     steps:
       - uses: actions/checkout@v4
+      - name: Version (from CMakeLists.txt)
+        id: version
+        shell: bash
+        run: echo "version=$(sed -n 's/^project(SPACE VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
       - name: Configure (engine, tests, plugin)
         run: cmake --preset windows-x64 -DSPACE_BUILD_PLUGIN=ON
       - name: Build
@@ -53,6 +64,46 @@ jobs:
           Get-Content pluginval.log
           if ($p.ExitCode -ne 0 -or -not (Select-String -Path pluginval.log -Pattern '^SUCCESS' -Quiet)) { exit 1 }
           exit 0
+      # Installer (Inno Setup 6, Polish) with the user manual. Takes well under a minute on top of the build.
+      - name: User manual (HTML)
+        run: |
+          python -m pip install --quiet markdown
+          python tools/docs/build_manual.py build/manual/instrukcja.html --version "${{ steps.version.outputs.version }}"
+      - name: Installer
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc /Qp "/DAppVersion=${{ steps.version.outputs.version }}" "/DBuildDir=..\build\windows-x64" "/DManualHtml=..\build\manual\instrukcja.html" installer\space_reverb.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Installer smoke test (silent install, check files, uninstall)
+        run: |
+          $exe = Get-ChildItem build/installer/*.exe | Select-Object -First 1
+          $p = Start-Process $exe.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=install.log' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content install.log; exit 1 }
+          $must = @("$env:CommonProgramFiles\VST3\SPACE REVERB.vst3\Contents\x86_64-win\SPACE REVERB.vst3",
+                    "$env:ProgramFiles\SPACE\SPACE REVERB\SPACE REVERB.exe",
+                    "$env:ProgramFiles\SPACE\SPACE REVERB\Instrukcja SPACE REVERB.html",
+                    "$env:ProgramData\SPACE\SPACE REVERB\Biblioteka\materials\builtin.json",
+                    "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\SPACE REVERB\SPACE REVERB.lnk")
+          $bad = $must | Where-Object { -not (Test-Path -LiteralPath $_) }
+          if ($bad) { "Missing after install:"; $bad; Get-Content install.log; exit 1 }
+          $un = "$env:ProgramFiles\SPACE\SPACE REVERB\unins000.exe"
+          $p = Start-Process $un -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          for ($i = 0; $i -lt 30 -and ($must | Where-Object { Test-Path -LiteralPath $_ }); $i++) { Start-Sleep -Seconds 1 }
+          $left = $must | Where-Object { Test-Path -LiteralPath $_ }
+          if ($p.ExitCode -ne 0 -or $left) { "Left after uninstall:"; $left; exit 1 }
+          "Installer OK: $($exe.Name)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SPACE-REVERB-instalator
+          path: build/installer/*.exe
+      - name: Release (version tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = "Instalator Windows x64 z instrukcją użytkownika. Instalator nie ma podpisu cyfrowego - w oknie SmartScreen kliknij Więcej informacji, potem Uruchom mimo to."
+          gh release create "${{ github.ref_name }}" (Get-ChildItem build/installer/*.exe).FullName --title "SPACE REVERB ${{ github.ref_name }}" --notes $notes
       - uses: actions/upload-artifact@v4
         if: always()
         with:
