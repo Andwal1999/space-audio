@@ -12,6 +12,15 @@ using namespace space;
 namespace spacecli {
 
 namespace {
+const char* modeKindPl(ModeKind k) {
+    switch (k) {
+        case ModeKind::Axial: return "osiowy";
+        case ModeKind::Tangential: return "styczny";
+        case ModeKind::Oblique: return "ukośny";
+    }
+    return "?";
+}
+
 std::string fmt(double v, int prec = 2) {
     if (!std::isfinite(v)) return "–";
     std::ostringstream s; s << std::fixed << std::setprecision(prec) << v; return s.str();
@@ -105,16 +114,33 @@ std::string reportMarkdown(const SceneDesc& sc, const SimulationResult& r) {
 
     double t60mid = 0.5 * (eyringT60(r.room, m, 3) + eyringT60(r.room, m, 4));
     const double fS = schroederFrequency(t60mid, sc.room.volume());
-    const auto modes = shoeboxModes(sc.room, m.speedOfSound.value, fS);
-    o << "\n## Mody własne (analitycznie, ściany sztywne)\n\nCzęstotliwość Schroedera ≈ " << fmt(fS, 0)
-      << " Hz (z Eyringa 500 Hz–1 kHz). Poniżej niej jest " << modes.size() << " modów. Pierwsze:\n\n";
-    o << "| (nx, ny, nz) | f [Hz] | Rodzaj |\n| --- | --- | --- |\n";
-    for (std::size_t i = 0; i < std::min<std::size_t>(modes.size(), 12); ++i)
-        o << "| (" << modes[i].nx << ", " << modes[i].ny << ", " << modes[i].nz << ") | " << fmt(modes[i].frequencyHz, 1)
-          << " | " << toString(modes[i].kind) << " |\n";
-    o << "\nW etapie 2 mody służą do analizy. Do dźwięku trafią w etapie 5 (model hybrydowy). "
-         "Poniżej częstotliwości Schroedera model geometryczny (źródła pozorne + ray tracing) jest tylko przybliżeniem, "
-         "dlatego wartości T30 i EDT w pasmach 63–125 Hz małych pomieszczeń należy traktować ostrożnie.\n";
+    if (r.crossoverHz > 0.0) {
+        std::size_t below = 0;
+        for (const auto& md : r.modes) if (md.mode.frequencyHz <= r.crossoverHz) ++below;
+        o << "\n## Model falowy: mody własne (etap 5)\n\nPoniżej " << fmt(r.crossoverHz, 0)
+          << " Hz dźwięk liczy model falowy: suma " << r.modes.size() << " modów pomieszczenia do " << fmt(r.maxModeHz, 0)
+          << " Hz (" << below << " z nich poniżej częstotliwości podziału; wyższe dają tam swoją odpowiedź poza rezonansem). "
+          << "Powyżej działa model geometryczny (źródła pozorne + ray tracing). Przejście: zerofazowy podział cos² o szerokości 0,5 oktawy, "
+          << "części sumują się dokładnie do 1. Częstotliwość Schroedera ≈ " << fmt(fS, 0) << " Hz (z Eyringa 500 Hz–1 kHz).\n\n"
+          << "Częstotliwości i kształty modów: rozwiązanie analityczne dla ścian sztywnych. Tłumienie każdego modu: ściany "
+          << "(pochłanianie materiału dla tego ośrodka, mod osiowy i styczny tłumiony słabiej niż ukośny) i ośrodek. "
+          << "Dla silnie pochłaniających powierzchni (α > 0,3) tłumienie jest szacunkiem. Pierwsze mody:\n\n";
+        o << "| (nx, ny, nz) | f [Hz] | Rodzaj | T60 modu [s] |\n| --- | --- | --- | --- |\n";
+        for (std::size_t i = 0; i < std::min<std::size_t>(r.modes.size(), 12); ++i) {
+            const auto& md = r.modes[i];
+            o << "| (" << md.mode.nx << ", " << md.mode.ny << ", " << md.mode.nz << ") | " << fmt(md.mode.frequencyHz, 1)
+              << " | " << modeKindPl(md.mode.kind) << " | " << fmt(md.t60S(), 2) << " |\n";
+        }
+    } else {
+        const auto modes = shoeboxModes(sc.room, m.speedOfSound.value, fS);
+        o << "\n## Mody własne (analitycznie, ściany sztywne)\n\nModel falowy wyłączony (waveModel = false): cały dźwięk liczy model "
+             "geometryczny. Częstotliwość Schroedera ≈ " << fmt(fS, 0) << " Hz, poniżej niej jest " << modes.size()
+          << " modów; tam model geometryczny jest tylko przybliżeniem.\n\n";
+        o << "| (nx, ny, nz) | f [Hz] | Rodzaj |\n| --- | --- | --- |\n";
+        for (std::size_t i = 0; i < std::min<std::size_t>(modes.size(), 12); ++i)
+            o << "| (" << modes[i].nx << ", " << modes[i].ny << ", " << modes[i].nz << ") | " << fmt(modes[i].frequencyHz, 1)
+              << " | " << modeKindPl(modes[i].kind) << " |\n";
+    }
 
     o << "\n## Pierwsze odbicia (" << r.receivers[0].name << ")\n\n| Rząd | Czas [ms] | Droga [m] | Poziom 1 kHz [dB] |\n| --- | --- | --- | --- |\n";
     const auto& arr = r.receivers[0].arrivals;
@@ -158,6 +184,7 @@ std::string reportJson(const SceneDesc& sc, const SimulationResult& r) {
         j["sabine"] = sab; j["eyring"] = eyr;
     }
     j["elapsedS"] = r.elapsedS;
+    j["waveModel"] = {{"crossoverHz", r.crossoverHz}, {"maxModeHz", r.maxModeHz}, {"modeCount", r.modes.size()}};
     j["warnings"] = r.warnings;
     return j.dump(2);
 }

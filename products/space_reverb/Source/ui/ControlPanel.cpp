@@ -195,7 +195,7 @@ ControlPanel::ControlPanel(SpaceReverbProcessor& p) : processor(p) {
         sections.push_back(std::move(sec));
 
         auto tab = std::make_unique<juce::TextButton>(tr(d.title));
-        if (sec->kind == Section::Kind::Creative) {
+        if (title == "tab.creative") {
             tab->setColour(juce::TextButton::textColourOffId, colours::creative.brighter(0.3f));
             tab->setColour(juce::TextButton::buttonOnColourId, colours::creative.withAlpha(0.45f));
         }
@@ -271,15 +271,13 @@ void ControlPanel::paint(juce::Graphics& g) {
 
 void ControlPanel::resized() {
     auto r = getLocalBounds().reduced(10, 10);
-    // Tabs: two rows of four.
-    const int perRow = 4, tabH = 26;
-    for (int row = 0; row < 2; ++row) {
+    // Tabs: the physical sections in two rows of three, the CREATIVE tab across a third row.
+    const int tabH = 26;
+    std::size_t idx = 0;
+    for (const int perRow : {3, 3, 1}) {
         auto line = r.removeFromTop(tabH);
         const int w = line.getWidth() / perRow;
-        for (int i = 0; i < perRow; ++i) {
-            const auto idx = static_cast<std::size_t>(row * perRow + i);
-            if (idx < tabs.size()) tabs[idx]->setBounds(line.removeFromLeft(w).reduced(2, 2));
-        }
+        for (int i = 0; i < perRow && idx < tabs.size(); ++i, ++idx) tabs[idx]->setBounds(line.removeFromLeft(w).reduced(2, 2));
     }
     r.removeFromTop(8);
     viewport.setBounds(r);

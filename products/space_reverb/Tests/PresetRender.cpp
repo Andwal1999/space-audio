@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
             std::printf("    %-34s V=%9.1f m3  c=%7.1f m/s  T30 125/1k/4k = %5.2f / %5.2f / %5.2f s  IR=%5.2f s  %.0f ms\n", preset.name.toRawUTF8(),
                         r.room.volume(), r.medium.speedOfSound.value, t125, t30, t4k, r.lengthS, r.elapsedS * 1000.0);
             summary << "| " << preset.name << " | " << (creativePreset ? "kreatywny" : "fizyczny") << " | "
-                    << juce::String(r.room.volume(), 0) << " | " << (r.silent ? juce::String("-") : juce::String(r.medium.speedOfSound.value, 0))
+                    << juce::String(juce::roundToInt(r.room.volume())) << " | " << (r.silent ? juce::String("-") : juce::String(juce::roundToInt(r.medium.speedOfSound.value)))
                     << " | " << (r.silent ? juce::String("-") : juce::String(t125, 2)) << " | " << (r.silent ? juce::String("-") : juce::String(t30, 2))
                     << " | " << (r.silent ? juce::String("-") : juce::String(t4k, 2)) << " | " << juce::String(r.lengthS, 2) << " |\n";
             if (full && !r.silent) {

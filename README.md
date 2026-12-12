@@ -3,7 +3,7 @@
 Silnik fizycznej symulacji akustycznej dla produktów **SPACE REVERB** (a w przyszłości **SPACE DELAY**).
 Projektujesz przestrzeń, a pogłos jest wynikiem jej fizyki.
 
-Pełna architektura: [docs/architecture.md](docs/architecture.md). Raporty: [etap 2](docs/reports/stage2.md), [etap 2b](docs/reports/stage2b.md), [etap 3](docs/reports/stage3.md). Biblioteka materiałów: [docs/materials.md](docs/materials.md).
+Pełna architektura: [docs/architecture.md](docs/architecture.md). Raporty: [etap 2](docs/reports/stage2.md), [etap 2b](docs/reports/stage2b.md), [etap 3](docs/reports/stage3.md), [etap 5](docs/reports/stage5.md). Biblioteka materiałów: [docs/materials.md](docs/materials.md).
 
 ## Stan projektu
 
@@ -13,7 +13,11 @@ Pełna architektura: [docs/architecture.md](docs/architecture.md). Raporty: [eta
 | 2 | Prototyp prostopadłościennego pomieszczenia (źródła pozorne + ray tracing, powietrze ISO 9613-1) | gotowe |
 | 2b | Prosta wtyczka VST3 / Standalone bez własnego GUI, splot bez latencji | gotowe (Linux sprawdzony; Windows budowany w CI) |
 | 3 | Biblioteka materiałów (dane z literatury, kąt padania, zależność od ośrodka, materiały własne) | gotowe |
-| 4–10 | Gazy, model hybrydowy, geometrie 3D, GUI, VST3, testy | planowane |
+| 4 | Gazy i fizyka ośrodka | gotowe |
+| 5 | Model hybrydowy: mody własne poniżej podziału + akustyka geometryczna ([raport](docs/reports/stage5.md)) | gotowe |
+| 7/8 | Interfejs z widokiem 3D, polskie opisy | gotowe |
+| + | Tryb FIZYCZNY / KREATYWNY ([ADR 0007](docs/adr/0007-creative-mode.md)), biblioteka 24 presetów i własne presety ([opis](docs/presets.md)) | gotowe |
+| 6, 9, 10 | Geometrie 3D, dopracowanie VST3, testy | planowane |
 
 ## Budowanie (Linux)
 
@@ -48,7 +52,7 @@ Latencja: 0 próbek. Symulacja w tle (najpierw szkic, potem pełna jakość), zm
 spacecli render examples/scenes/small_studio.json out/small_studio
 ```
 
-Powstaje `ir.wav` (odpowiedź impulsowa, kanały = mikrofony), `ir_early.wav`, `ir_late.wav`,
+Powstaje `ir.wav` (odpowiedź impulsowa, kanały = mikrofony), `ir_modal.wav` (mody, poniżej podziału), `ir_early.wav`, `ir_late.wav`,
 `report.md` (po polsku), `report.json` i katalog `demo/` z sygnałami testowymi (suche i z pogłosem).
 Własne nagranie: `--input moje.wav` (ta sama częstotliwość próbkowania co scena).
 `spacecli materials` wypisuje tabelę biblioteki materiałów (Markdown).
@@ -59,7 +63,7 @@ Własne nagranie: `--input moje.wav` (ta sama częstotliwość próbkowania co s
 engine/core        matematyka, FFT, bank filtrów oktawowych, WAV (bez JUCE)
 engine/physics     ośrodek (powietrze ISO 9613-1, próżnia), pomieszczenie
 engine/materials   biblioteka materiałów, modele pochłaniania i rozpraszania, zależność od kąta i ośrodka
-engine/acoustics   źródła pozorne, ray tracing, synteza IR, mody, analiza, symulator
+engine/acoustics   źródła pozorne, ray tracing, synteza IR, model modalny (hybryda), analiza, symulator
 engine/render      splot w czasie rzeczywistym (FIR + dwa poziomy partycji FFT), bez alokacji w wątku audio
 products/space_reverb  wtyczka JUCE (VST3 + Standalone) i test dymny
 tools/spacecli     scena JSON -> WAV + raport

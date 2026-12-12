@@ -222,6 +222,12 @@ const Entry kTable[] = {
      "Wtyczka jest w trybie FIZYCZNYM: te ustawienia teraz nie zmieniają dźwięku. Przełącz tryb na KREATYWNY (u góry po prawej), aby ich użyć."},
     {"creative.note", "Each creative control changes an input of the same physical engine (never an extra reverb effect), so reflections, ray tracing, the 3D view and the decay plot stay consistent. Geometry modulation in time is not available yet.",
      "Każde ustawienie kreatywne zmienia dane wejściowe tego samego silnika fizycznego (nigdy nie jest dodatkowym efektem pogłosu), więc odbicia, ray tracing, widok 3D i wykres zaniku pozostają spójne. Modulacja geometrii w czasie nie jest jeszcze dostępna."},
+    {"Room modes are too dense for the wave model (very large room): the geometric model is used in all bands.",
+     "Room modes are too dense for the wave model (very large room): the geometric model is used in all bands.",
+     "Mody są zbyt gęste dla modelu falowego (bardzo duża sala): we wszystkich pasmach działa model geometryczny."},
+    {"The decay is longer than the 15 s impulse-response limit; the tail is cut at 15 s.",
+     "The decay is longer than the 15 s impulse-response limit; the tail is faded out at 15 s.",
+     "Zanik jest dłuższy niż limit 15 s odpowiedzi impulsowej: ogon jest wyciszany w ostatniej sekundzie przed 15 s."},
     {"status.creative", "CREATIVE: not a physical result", "KREATYWNY: wynik niefizyczny"},
     {"view.scale", "creative scale ×%1: simulated %2 × %3 × %4 m", "skala kreatywna ×%1: symulowane %2 × %3 × %4 m"},
     {"creative_room_scale", "Space scale", "Skala przestrzeni"},
@@ -306,7 +312,7 @@ const Entry kTable[] = {
     {"resp.vacuum", "Vacuum: the simulated path is silent (no impulse response).", "Próżnia: symulowana ścieżka jest cicha (brak odpowiedzi impulsowej)."},
     {"resp.bands", "Decay times per band, computed from the model", "Czasy zaniku w pasmach, obliczone z modelu"},
     {"resp.band", "Band [Hz]", "Pasmo [Hz]"},
-    {"resp.modes", "Room modes (rigid walls, analytic; not yet used in the audio):", "Mody sali (sztywne ściany, analitycznie; jeszcze nie wpływają na dźwięk):"},
+    {"resp.modes", "Room modes in the sound (wave model below %1 Hz):", "Mody sali w dźwięku (model falowy poniżej %1 Hz):"},
     {"resp.schroeder", "Schroeder frequency ≈ %1 Hz", "Częstotliwość Schroedera ≈ %1 Hz"},
 };
 
