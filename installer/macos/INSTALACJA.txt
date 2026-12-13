@@ -1,0 +1,70 @@
+SPACE REVERB @VERSION@ dla macOS (Universal: Apple Silicon + Intel) - instalacja
+================================================================================
+
+CO JEST W PACZCE
+  SPACE REVERB.vst3             wtyczka VST3 (Reaper, Ableton Live, Cubase, Bitwig, Studio One itp.)
+  SPACE REVERB.component        wtyczka Audio Unit / AU (Logic Pro, GarageBand, MainStage, Reaper, Ableton)
+  SPACE REVERB.app              samodzielny program (Standalone)
+  Biblioteka/                   materiały, presety (pomieszczenia + 55 instrumentalnych), przykładowe sceny
+  Instrukcja SPACE REVERB.html  pełna instrukcja obsługi (otwórz w przeglądarce)
+  zainstaluj.command            skrypt instalujący wszystko dla bieżącego użytkownika
+  odinstaluj.command            skrypt usuwający wtyczkę i program (zostawia Twoje presety)
+
+WYMAGANIA
+  - macOS 11 (Big Sur) lub nowszy.
+  - Paczka jest w formacie Universal Binary: działa natywnie zarówno na Macach
+    z procesorem Apple Silicon (M1 / M2 / M3 / M4), jak i na Macach z procesorem Intel (x86_64).
+
+WAŻNE: WTYCZKA NIE MA PŁATNEGO PODPISU APPLE DEVELOPER ID (GATEKEEPER)
+  SPACE REVERB jest darmowym projektem open-source bez płatnego certyfikatu Apple Developer ID,
+  dlatego po pobraniu z internetu macOS oznacza pliki flagą kwarantanny i Gatekeeper może je blokować
+  (komunikat „nie można otworzyć, ponieważ nie można zweryfikować dewelopera” lub „plik jest uszkodzony”).
+  Skrypt zainstaluj.command automatycznie zdejmuje flagę kwarantanny z zainstalowanych plików.
+
+INSTALACJA (zalecana, bez hasła administratora)
+  1. Otwórz plik .dmg (lub rozpakuj .zip).
+  2. Uruchom skrypt zainstaluj.command:
+     - Kliknij prawym przyciskiem myszy (lub Ctrl+klik) na zainstaluj.command -> Otwórz -> Otwórz.
+     - Jeśli macOS nadal blokuje plik:
+         a) otwórz Ustawienia systemowe -> Prywatność i ochrona -> na dole kliknij „Otwórz mimo to”, LUB
+         b) otwórz aplikację Terminal i wpisz:
+              sh "/Volumes/SPACE REVERB @VERSION@/zainstaluj.command"
+            (jeśli rozpakowałeś plik .zip, przeciągnij zainstaluj.command w okno Terminala po wpisaniu `sh `).
+  3. Uruchom ponownie DAW (lub każ mu przeskanować wtyczki).
+     W Logic Pro / GarageBand: jeśli wtyczka AU nie pojawi się od razu, wyloguj się i zaloguj ponownie
+     albo uruchom komputer ponownie (macOS buforuje listę wtyczek Audio Unit).
+
+INSTALACJA RĘCZNA (jeśli wolisz skopiować pliki samodzielnie)
+  1. Skopiuj pliki do katalogów użytkownika:
+       SPACE REVERB.vst3       -> ~/Library/Audio/Plug-Ins/VST3/
+       SPACE REVERB.component  -> ~/Library/Audio/Plug-Ins/Components/
+       SPACE REVERB.app        -> ~/Applications/   (lub /Applications/)
+  2. Zdejmij kwarantannę macOS w Terminalu (bez tego DAW może odrzucić niepodpisaną wtyczkę):
+       xattr -dr com.apple.quarantine \
+         "$HOME/Library/Audio/Plug-Ins/VST3/SPACE REVERB.vst3" \
+         "$HOME/Library/Audio/Plug-Ins/Components/SPACE REVERB.component" \
+         "$HOME/Applications/SPACE REVERB.app"
+       killall -9 AudioComponentRegistrar 2>/dev/null || true
+
+GDZIE SĄ PLIKI PO INSTALACJI
+  wtyczka VST3:        ~/Library/Audio/Plug-Ins/VST3/SPACE REVERB.vst3
+  wtyczka Audio Unit:  ~/Library/Audio/Plug-Ins/Components/SPACE REVERB.component
+  program Standalone:  ~/Applications/SPACE REVERB.app
+  biblioteka/instrukcja: ~/Library/Application Support/SPACE/SPACE REVERB/
+  Twoje presety:       ~/Library/Application Support/SPACE/SPACE REVERB/Presety
+                       (możesz je otworzyć przyciskiem „Folder” we wtyczce)
+
+  Presety wbudowane są wkompilowane we wtyczkę; kopia w Biblioteka/presets jest tylko do wglądu.
+
+ODINSTALOWANIE
+  Uruchom odinstaluj.command (Twoje własne presety zostają nienaruszone).
+
+DIAGNOSTYKA (gdy DAW nie widzi wtyczki)
+  - Sprawdź Audio Unit w Terminalu:
+      auval -v aufx SpRv Spce
+    Na końcu powinno się pojawić: AUDIO UNIT VALIDATION SUCCEEDED.
+  - Sprawdź architektury binarki:
+      lipo -info "$HOME/Library/Audio/Plug-Ins/VST3/SPACE REVERB.vst3/Contents/MacOS/SPACE REVERB"
+    Powinno wypisać: x86_64 arm64.
+  - W programie Standalone przy pierwszym uruchomieniu macOS może zapytać o dostęp do mikrofonu/wejścia audio
+    — wyraź zgodę, jeśli chcesz przepuszczać sygnał z wejścia audio przez pogłos.

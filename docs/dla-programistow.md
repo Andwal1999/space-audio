@@ -75,6 +75,30 @@ Paczka `SPACE-REVERB-<wersja>-linux-x64/`: `SPACE REVERB.vst3`, `SPACE REVERB` (
 (`INSTALACJA.txt`, `zainstaluj.sh`, `odinstaluj.sh`). Standalone na Linuksie ma ALSA i JACK (`JUCE_JACK=1`;
 libjack ładowana w czasie działania, więc nie jest wymagana). Sprawdzenie: `pluginval --strictness-level 10`.
 
+### Wtyczka i paczka macOS (Universal: Apple Silicon + Intel)
+
+Wymagania na macOS: Xcode Command Line Tools (`xcode-select --install`), CMake ≥ 3.22, `ninja` (`brew install ninja`), git.
+Preset `macos-universal` buduje binarki Universal (`arm64` + `x86_64`) z celem minimalnym **macOS 11.0 (Big Sur)**
+oraz wszystkimi trzema formatami: **VST3**, **Audio Unit (AU)** i **Standalone**:
+
+```bash
+cmake --preset macos-universal -DSPACE_BUILD_PLUGIN=ON
+cmake --build build/macos-universal -j
+ctest --test-dir build/macos-universal --output-on-failure
+```
+
+Budowa paczki `.dmg` i `.zip` (ze skryptami `zainstaluj.command` / `odinstaluj.command`, instrukcją HTML i podpisem ad-hoc):
+
+```bash
+python3 -m venv build/venv && build/venv/bin/pip install markdown
+build/venv/bin/python tools/docs/build_manual.py build/manual/instrukcja.html --version 0.2.0
+sh installer/macos/buduj-paczke.sh build/macos-universal 0.2.0 build/manual/instrukcja.html build/installer
+```
+
+Wynik: `build/installer/SPACE-REVERB-<wersja>-macOS-universal.dmg` oraz `.zip`.
+Paczka nie ma płatnego podpisu Apple Developer ID ani notoryzacji (używany jest podpis ad-hoc wymagany przez Apple Silicon);
+skrypt `zainstaluj.command` automatycznie zdejmuje flagę kwarantanny `com.apple.quarantine` z zainstalowanych plików.
+
 ## Dodawanie parametru wtyczki
 
 1. **Identyfikator:** dodaj stałą w `namespace pid` w `products/space_reverb/Source/SceneParameters.h`.
@@ -105,6 +129,12 @@ Materiały: `data/materials/builtin.json` (opis pól i źródeł: [materials.md]
 - **windows:** silnik + wtyczka, testy, smoke test, zrzuty ekranu, pluginval (poziom 5), instrukcja HTML, instalator
   Inno Setup, test instalatora (cicha instalacja, sprawdzenie plików, odinstalowanie). Artefakty:
   `SPACE-REVERB-instalator` (plik .exe) i `SPACE-REVERB-windows-x64` (pliki wtyczki, spacecli, zrzuty).
+- **macos:** silnik + wtyczka Universal (`arm64` + `x86_64`, VST3 + AU + Standalone) na `macos-15`, weryfikacja `lipo`,
+  testy, smoke test, test jakości, `pluginval` (poziom 5 dla VST3 i AU), `auval`, instrukcja HTML, paczki `.dmg` i `.zip`
+  oraz test instalacji i odinstalowania z zamontowanego `.dmg`. Artefakty: `SPACE-REVERB-macos-universal-dmg`,
+  `SPACE-REVERB-macos-universal-zip` i `SPACE-REVERB-macos-universal`.
+- **release:** dla tagów `v*` (po przejściu `windows` i `macos`) publikuje jeden GitHub Release z instalatorem Windows
+  oraz paczkami macOS `.dmg` i `.zip`.
 
 Minuty Windows w GitHub są ograniczone, dlatego CI uruchamia się tylko dla pull requestów, gałęzi `main`, tagów `v*`
 i ręcznie (*Actions → CI → Run workflow*), a nie przy każdym pushu gałęzi roboczej.

@@ -27,7 +27,27 @@ Większość programów DAW sama przeszukuje katalog `C:\Program Files\Common Fi
 na liście efektów, uruchom w DAW ponowne skanowanie wtyczek (np. w Cubase: *Studio → VST Plug-in Manager → odśwież*,
 w Reaperze: *Options → Preferences → Plug-ins → VST → Re-scan*). Wtyczka jest w kategorii **Reverb**, producent **SPACE**.
 
-## Odinstalowanie
+## Odinstalowanie (Windows)
 
 *Start → SPACE REVERB → Odinstaluj SPACE REVERB* albo *Ustawienia → Aplikacje → SPACE REVERB → Odinstaluj*.
 Usuwane są wtyczka, program, biblioteka i instrukcja. Ustawienia zapisane w projektach DAW zostają w tych projektach, a Twoje własne presety w `%APPDATA%\SPACE\SPACE REVERB\Presety`.
+
+## macOS (Apple Silicon i Intel)
+
+Paczka `SPACE-REVERB-…-macOS-universal.dmg` (lub `.zip`) działa na **macOS 11 (Big Sur) i nowszych**, natywnie na procesorach Apple Silicon (M1–M4) oraz Intel.
+
+1. Otwórz obraz `.dmg` (lub rozpakuj `.zip`).
+2. **Instalacja bez hasła administratora:** kliknij prawym przyciskiem myszy na `zainstaluj.command` i wybierz **Otwórz**.
+   - **Ostrzeżenie Gatekeeper.** Wtyczka nie ma płatnego certyfikatu Apple Developer ID, dlatego macOS może zablokować uruchomienie pliku pobranego z internetu. W takim przypadku wejdź w *Ustawienia systemowe → Prywatność i ochrona* i kliknij **Otwórz mimo to**, albo uruchom w Terminalu `sh "/Volumes/SPACE REVERB …/zainstaluj.command"`. Skrypt automatycznie zdejmuje flagę kwarantanny z zainstalowanych wtyczek i programu.
+3. Po instalacji pliki trafiają do katalogów użytkownika:
+
+| Składnik | Gdzie trafia |
+| --- | --- |
+| Wtyczka VST3 | `~/Library/Audio/Plug-Ins/VST3/SPACE REVERB.vst3` |
+| Wtyczka Audio Unit (AU — Logic Pro, GarageBand) | `~/Library/Audio/Plug-Ins/Components/SPACE REVERB.component` |
+| Program samodzielny (Standalone) | `~/Applications/SPACE REVERB.app` |
+| Biblioteka i instrukcja użytkownika | `~/Library/Application Support/SPACE/SPACE REVERB/` |
+| Twoje własne presety | `~/Library/Application Support/SPACE/SPACE REVERB/Presety` |
+
+4. Uruchom ponownie DAW albo zleć ponowne skanowanie wtyczek. W Logic Pro / GarageBand, jeśli wtyczka AU nie pojawi się od razu, wyloguj się i zaloguj ponownie.
+5. **Odinstalowanie:** uruchom `odinstaluj.command` (Twoje własne presety w `Presety` zostają nienaruszone).

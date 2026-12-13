@@ -96,8 +96,6 @@ jobs:
 
   windows:
     runs-on: windows-2022
-    permissions:
-      contents: write   # gh release create on version tags
     steps:
       - uses: actions/checkout@v4
       - name: Version (from CMakeLists.txt)
@@ -168,13 +166,6 @@ jobs:
         with:
           name: SPACE-REVERB-instalator
           path: build/installer/*.exe
-      - name: Release (version tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $notes = "Instalator Windows x64 z instrukcją użytkownika. Instalator nie ma podpisu cyfrowego - w oknie SmartScreen kliknij Więcej informacji, potem Uruchom mimo to."
-          gh release create "${{ github.ref_name }}" (Get-ChildItem build/installer/*.exe).FullName --title "SPACE REVERB ${{ github.ref_name }}" --notes $notes
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -185,3 +176,134 @@ jobs:
             build/windows-x64/tools/spacecli/Release/spacecli.exe
             screenshots/
             quality/
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version (from CMakeLists.txt)
+        id: version
+        run: echo "version=$(sed -n 's/^project(SPACE VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
+      - name: Install tools
+        run: brew install ninja
+      - name: Configure (engine, tests, plugin — Universal arm64 + x86_64)
+        run: cmake --preset macos-universal -DSPACE_BUILD_PLUGIN=ON
+      - name: Build
+        run: cmake --build build/macos-universal -j
+      - name: Verify Universal binaries (arm64 + x86_64)
+        run: |
+          for bin in \
+            "build/macos-universal/products/space_reverb/SpaceReverb_artefacts/Release/VST3/SPACE REVERB.vst3/Contents/MacOS/SPACE REVERB" \
+            "build/macos-universal/products/space_reverb/SpaceReverb_artefacts/Release/AU/SPACE REVERB.component/Contents/MacOS/SPACE REVERB" \
+            "build/macos-universal/products/space_reverb/SpaceReverb_artefacts/Release/Standalone/SPACE REVERB.app/Contents/MacOS/SPACE REVERB" \
+            "build/macos-universal/tools/spacecli/spacecli"; do
+            archs="$(lipo -archs "$bin")"
+            echo "$bin -> $archs"
+            echo "$archs" | grep -qw arm64
+            echo "$archs" | grep -qw x86_64
+          done
+      - name: Engine tests
+        run: ctest --test-dir build/macos-universal --output-on-failure
+      - name: Plugin smoke test
+        run: ./build/macos-universal/products/space_reverb/SpaceReverbSmokeTest_artefacts/Release/SpaceReverbSmokeTest
+      - name: Plugin quality and performance test (quick)
+        env:
+          SPACE_QUALITY_METRICS: ${{ github.workspace }}/quality/plugin-macos.tsv
+        run: |
+          mkdir -p quality
+          set -o pipefail
+          ./build/macos-universal/products/space_reverb/SpaceReverbQualityTest_artefacts/Release/SpaceReverbQualityTest --quick | tee quality/plugin-macos.log
+          cat quality/plugin-macos.tsv
+      - name: Preset library check (every built-in preset loads and simulates)
+        run: ./build/macos-universal/products/space_reverb/SpaceReverbPresetRender_artefacts/Release/SpaceReverbPresetRender --check
+      - name: User manual (HTML)
+        run: |
+          python3 -m venv build/venv
+          build/venv/bin/pip install --quiet markdown
+          build/venv/bin/python tools/docs/build_manual.py build/manual/instrukcja.html --version "${{ steps.version.outputs.version }}"
+      - name: Package macOS (.dmg and .zip)
+        run: sh installer/macos/buduj-paczke.sh build/macos-universal "${{ steps.version.outputs.version }}" build/manual/instrukcja.html build/installer
+      - name: Installer smoke test, auval and pluginval (strictness 5 — VST3 and AU)
+        run: |
+          MOUNT=/tmp/space-reverb-dmg
+          rm -rf "$MOUNT"
+          hdiutil attach -nobrowse -mountpoint "$MOUNT" build/installer/*.dmg
+          trap 'hdiutil detach "$MOUNT" -force >/dev/null 2>&1 || true' EXIT
+
+          sh "$MOUNT/zainstaluj.command"
+          VST3="$HOME/Library/Audio/Plug-Ins/VST3/SPACE REVERB.vst3"
+          AU="$HOME/Library/Audio/Plug-Ins/Components/SPACE REVERB.component"
+          test -d "$VST3"
+          test -d "$AU"
+          test -d "$HOME/Applications/SPACE REVERB.app"
+          test -f "$HOME/Library/Application Support/SPACE/SPACE REVERB/Biblioteka/materials/builtin.json"
+          test -f "$HOME/Library/Application Support/SPACE/SPACE REVERB/Instrukcja SPACE REVERB.html"
+
+          # Validate installed Audio Unit via Apple's auval (AudioComponentManager needs AU in Components/)
+          auval -a >/dev/null 2>&1 || true
+          auval -v aufx SpRv Spce
+
+          # Validate the exact packaged VST3 and AU bundles with pluginval
+          curl -sSL https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip -o pluginval.zip
+          unzip -q pluginval.zip -d pluginval
+          PV=./pluginval/pluginval.app/Contents/MacOS/pluginval
+          "$PV" --strictness-level 5 --skip-gui-tests --validate "$VST3"
+          "$PV" --strictness-level 5 --skip-gui-tests --validate "$AU"
+
+          # Verify uninstall removes plugin files while preserving user presets
+          mkdir -p "$HOME/Library/Application Support/SPACE/SPACE REVERB/Presety"
+          touch "$HOME/Library/Application Support/SPACE/SPACE REVERB/Presety/test.spacepreset"
+          sh "$MOUNT/odinstaluj.command"
+          test ! -e "$VST3"
+          test ! -e "$AU"
+          test ! -e "$HOME/Applications/SPACE REVERB.app"
+          test ! -e "$HOME/Library/Application Support/SPACE/SPACE REVERB/Biblioteka"
+          test -f "$HOME/Library/Application Support/SPACE/SPACE REVERB/Presety/test.spacepreset"
+          rm -f "$HOME/Library/Application Support/SPACE/SPACE REVERB/Presety/test.spacepreset"
+          echo "macOS installer + auval + pluginval OK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SPACE-REVERB-macos-universal-dmg
+          path: build/installer/*.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SPACE-REVERB-macos-universal-zip
+          path: build/installer/*.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SPACE-REVERB-macos-universal
+          path: |
+            build/macos-universal/tools/spacecli/spacecli
+            quality/
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SPACE-REVERB-instalator
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: SPACE-REVERB-macos-universal-dmg
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: SPACE-REVERB-macos-universal-zip
+          path: release-assets
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES=$(cat <<'EOF'
+          Paczki SPACE REVERB ${{ github.ref_name }} z instrukcją użytkownika:
+          - **Windows x64:** instalator `.exe` (niepodpisany — w oknie SmartScreen kliknij *Więcej informacji* → *Uruchom mimo to*).
+          - **macOS Universal (Apple Silicon M1–M4 + Intel, macOS 11+):** `.dmg` / `.zip` zawierający VST3, Audio Unit (AU) i Standalone oraz skrypt `zainstaluj.command` (niepodpisany — skrypt automatycznie zdejmuje kwarantannę Gatekeepera; szczegóły w `INSTALACJA.txt`).
+          EOF
+          )
+          gh release create "${{ github.ref_name }}" release-assets/* --title "SPACE REVERB ${{ github.ref_name }}" --notes "$NOTES"

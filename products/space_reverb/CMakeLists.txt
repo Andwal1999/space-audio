@@ -1,4 +1,4 @@
-# SPACE REVERB plugin: VST3 + Standalone with its own editor (3D room view, Polish UI texts).
+# SPACE REVERB plugin: VST3 + Standalone (+ AU on macOS) with its own editor (3D room view, Polish UI texts).
 include(FetchContent)
 set(SPACE_JUCE_DIR "" CACHE PATH "Local JUCE checkout (optional; otherwise JUCE 9.0.7 is fetched with git)")
 if(SPACE_JUCE_DIR)
@@ -8,16 +8,23 @@ else()
   FetchContent_MakeAvailable(juce)
 endif()
 
+set(SPACE_PLUGIN_FORMATS VST3 Standalone)
+if(APPLE)
+  list(APPEND SPACE_PLUGIN_FORMATS AU)
+endif()
+
 juce_add_plugin(SpaceReverb
   COMPANY_NAME "SPACE"
   PRODUCT_NAME "SPACE REVERB"
   BUNDLE_ID "audio.space.reverb"
   PLUGIN_MANUFACTURER_CODE Spce
   PLUGIN_CODE SpRv
-  FORMATS VST3 Standalone
+  FORMATS ${SPACE_PLUGIN_FORMATS}
   IS_SYNTH FALSE
   NEEDS_MIDI_INPUT FALSE
   NEEDS_MIDI_OUTPUT FALSE
+  MICROPHONE_PERMISSION_ENABLED TRUE
+  MICROPHONE_PERMISSION_TEXT "SPACE REVERB potrzebuje dostępu do wejścia audio, aby przetwarzać sygnał w trybie Standalone."
   COPY_PLUGIN_AFTER_BUILD FALSE
   VST3_CATEGORIES Fx Reverb)
 

@@ -1,4 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
+if(CMAKE_HOST_APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET AND "$ENV{MACOSX_DEPLOYMENT_TARGET}" STREQUAL "")
+  # macOS 11 (Big Sur): first macOS with Apple Silicon (arm64) and full C++20/std::filesystem support.
+  set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS deployment target")
+endif()
 project(SPACE VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
