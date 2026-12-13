@@ -181,7 +181,7 @@ jobs:
             quality/
 
   macos:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Version (from CMakeLists.txt)
@@ -192,7 +192,7 @@ jobs:
       - name: Configure (engine, tests, plugin — Universal arm64 + x86_64)
         run: cmake --preset macos-universal -DSPACE_BUILD_PLUGIN=ON
       - name: Build
-        run: cmake --build build/macos-universal -j 3
+        run: cmake --build build/macos-universal -j 4
       - name: Verify Universal binaries (arm64 + x86_64)
         run: |
           for bin in \
