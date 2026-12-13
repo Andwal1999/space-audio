@@ -54,7 +54,14 @@ endif()
 
 target_link_libraries(SpaceReverb
   PUBLIC space::acoustics space::render juce::juce_audio_utils SpaceReverbPresetData
-  PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
+  PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+if(APPLE)
+  # ThinLTO keeps release LTO performance while cutting macOS Universal link time and RAM usage ~4x.
+  target_compile_options(SpaceReverb PUBLIC $<$<CONFIG:Release>:-flto=thin>)
+  target_link_options(SpaceReverb PUBLIC $<$<CONFIG:Release>:-flto=thin>)
+else()
+  target_link_libraries(SpaceReverb PUBLIC juce::juce_recommended_lto_flags)
+endif()
 
 # Headless smoke test of the processor (links the plugin's shared code).
 juce_add_console_app(SpaceReverbSmokeTest PRODUCT_NAME "SpaceReverbSmokeTest")
