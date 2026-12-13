@@ -33,6 +33,11 @@ set_target_properties(SpaceReverbPresetData PROPERTIES POSITION_INDEPENDENT_CODE
 
 target_compile_definitions(SpaceReverb PUBLIC
   JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
+# Linux Standalone: JACK as well as ALSA (PipeWire provides both). JUCE loads libjack at run time,
+# so JACK is optional for users; building needs the JACK headers (libjack-jackd2-dev).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_compile_definitions(SpaceReverb PUBLIC JUCE_JACK=1)
+endif()
 
 target_link_libraries(SpaceReverb
   PUBLIC space::acoustics space::render juce::juce_audio_utils SpaceReverbPresetData
