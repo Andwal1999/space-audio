@@ -12,6 +12,8 @@ SpaceReverbProcessor::SpaceReverbProcessor()
       state(*this, nullptr, "SPACE_REVERB", createParameterLayout()),
       worker(*this) {
     for (const auto& id : sceneParameterIds()) state.addParameterListener(id, this);
+    inputEqRefs.bind(state, eq::Target::Input);
+    reverbEqRefs.bind(state, eq::Target::Reverb);
     worker.startThread(juce::Thread::Priority::normal); // low priority starved the simulation under DAW load
 }
 
@@ -44,6 +46,10 @@ void SpaceReverbProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     waves.setSettings(waveSettings, waveDepths);
     waves.prepare(sampleRate, maxBlock);
     waves.setHistory(&waveHistory);
+    inputEqRefs.apply(inputEq);
+    reverbEqRefs.apply(reverbEq);
+    inputEq.prepare(sampleRate);   // settings jump to the current parameter values, state cleared
+    reverbEq.prepare(sampleRate);
     setLatencySamples(0);
     {
         // History for priming new IRs: the longest IR plus the convolver pipeline, plus margin
@@ -179,6 +185,16 @@ void SpaceReverbProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             if (next->silent || next->channels.empty() || next->fedUpTo < 0) { previous = current; current = next; fadePos = 0; }
             else incoming = next;
         }
+    // Input equalizer: in place on the input channels, so the dry path and the reverb feed both hear it.
+    const bool analyse = spectrum.active.load(std::memory_order_relaxed);
+    if (analyse && numIn > 0)
+        spectrum.taps[eq::SpectrumTaps::InputBefore].push(buffer.getReadPointer(0), numIn > 1 ? buffer.getReadPointer(1) : nullptr, total);
+    inputEqRefs.apply(inputEq);
+    reverbEqRefs.apply(reverbEq);
+    inputEq.process(buffer.getArrayOfWritePointers(), juce::jmin(numIn, 2), total);
+    if (analyse && numIn > 0)
+        spectrum.taps[eq::SpectrumTaps::InputAfter].push(buffer.getReadPointer(0), numIn > 1 ? buffer.getReadPointer(1) : nullptr, total);
+
     dryGain.setTargetValue(juce::Decibels::decibelsToGain(state.getRawParameterValue(pid::dry)->load(), -59.9f));
     wetGain.setTargetValue(juce::Decibels::decibelsToGain(state.getRawParameterValue(pid::wet)->load(), -59.9f));
     waveParams.read(waveSettings, waveDepths);
@@ -213,7 +229,7 @@ void SpaceReverbProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         const bool fading = previous != nullptr && fadePos < fadeLen;
         if (fading) renderWet(previous, mono.data(), prevL.data(), prevR.data(), n);
 
-        if (fading)
+        if (fading) {
             for (int i = 0; i < n; ++i) {
                 const float t = fadePos < fadeLen ? static_cast<float>(fadePos) / static_cast<float>(fadeLen) : 1.0f;
                 const float gNew = 0.5f - 0.5f * std::cos(juce::MathConstants<float>::pi * t);
@@ -221,7 +237,14 @@ void SpaceReverbProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 wetR[i] = gNew * wetR[i] + (1.0f - gNew) * prevR[i];
                 ++fadePos;
             }
-        // Wave generator: level, colour, width and position of the reverb (no-op when it is off).
+        }
+        // Reverb equalizer: on the wet signal only, before the wet level.
+        if (analyse) spectrum.taps[eq::SpectrumTaps::ReverbBefore].push(wetL.data(), wetR.data(), n);
+        float* wet[2] = {wetL.data(), wetR.data()};
+        reverbEq.process(wet, 2, n);
+        if (analyse) spectrum.taps[eq::SpectrumTaps::ReverbAfter].push(wetL.data(), wetR.data(), n);
+        // Wave generator, after the reverb EQ: level, colour, width and position of the reverb
+        // (a performance effect on top of the corrected reverb; no-op when it is off).
         waves.processWet(wetL.data(), wetR.data(), n);
 
         for (int i = 0; i < n; ++i) {

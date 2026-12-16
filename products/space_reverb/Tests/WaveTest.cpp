@@ -1,4 +1,4 @@
-// LIQUID WAVE GENERATOR: test of the real processor (docs/adr/0009-liquid-wave-generator.md).
+// LIQUID WAVE GENERATOR: test of the real processor (docs/adr/0010-liquid-wave-generator.md).
 //
 //   SpaceReverbWaveTest [--quick | --full] [--render <dir> [--input file.wav]]
 //

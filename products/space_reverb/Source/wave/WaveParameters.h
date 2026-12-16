@@ -6,7 +6,7 @@
 namespace spacereverb {
 
 /**
- * Parameters of the LIQUID WAVE GENERATOR (docs/adr/0009-liquid-wave-generator.md).
+ * Parameters of the LIQUID WAVE GENERATOR (docs/adr/0010-liquid-wave-generator.md).
  * None of them changes the simulated room: they never start a new simulation. They are not part
  * of space presets either (like Dry / Wet), so choosing a preset keeps the waves as they are.
  */

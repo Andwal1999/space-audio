@@ -1,5 +1,6 @@
 #include "Presets.h"
 #include "wave/WaveParameters.h"
+#include "eq/EqParameters.h"
 #include "SceneParameters.h"
 #include <BinaryData.h>
 #include <algorithm>
@@ -128,8 +129,12 @@ void PresetManager::apply(const Preset& preset) {
     for (auto* base : state.processor.getParameters()) {
         auto* p = dynamic_cast<juce::RangedAudioParameter*>(base);
         if (p == nullptr || !isPresetParameter(p->getParameterID())) continue;
+        const auto* v = preset.values.getVarPointer(p->getParameterID());
+        // The equalizers are a mixing tool, not part of a space: a preset without EQ values (all
+        // built-in ones, older user presets) leaves the current EQ as it is.
+        if (v == nullptr && eq::isEqParameter(p->getParameterID())) continue;
         float plain = p->convertFrom0to1(p->getDefaultValue());
-        if (const auto* v = preset.values.getVarPointer(p->getParameterID())) decode(*p, *v, plain);
+        if (v != nullptr) decode(*p, *v, plain);
         const float norm = p->convertTo0to1(plain);
         if (std::abs(p->getValue() - norm) > 1e-7f) {
             p->beginChangeGesture();
@@ -216,8 +221,10 @@ bool PresetManager::isModified() const {
     for (auto* base : state.processor.getParameters()) {
         auto* rp = dynamic_cast<juce::RangedAudioParameter*>(base);
         if (rp == nullptr || !isPresetParameter(rp->getParameterID())) continue;
+        const auto* v = p->values.getVarPointer(rp->getParameterID());
+        if (v == nullptr && eq::isEqParameter(rp->getParameterID())) continue; // EQ not stored: not part of it
         float plain = rp->convertFrom0to1(rp->getDefaultValue());
-        if (const auto* v = p->values.getVarPointer(rp->getParameterID())) decode(*rp, *v, plain);
+        if (v != nullptr) decode(*rp, *v, plain);
         if (std::abs(rp->getValue() - rp->convertTo0to1(plain)) > 1e-4f) return true;
     }
     return false;

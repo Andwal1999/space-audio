@@ -1,4 +1,4 @@
-# ADR 0009: Generator fal Liquid Wave (modulacja pogłosu w czasie rzeczywistym)
+# ADR 0010: Generator fal Liquid Wave (modulacja pogłosu w czasie rzeczywistym)
 
 Data: 2026-12-16. Stan: przyjęta (implementacja w tej gałęzi).
 
@@ -55,3 +55,10 @@ Modulowanie ich falą o częstotliwości do 20 Hz jest niemożliwe bez udawania 
 - Fale uderzeniowe i zmarszczki to krótkie impulsy: przy dużej odległości punktu odczytu od źródła słychać je słabiej
   (rozchodzenie się i tłumienie są celowo zachowane).
 - Test wtyczki: `SpaceReverbWaveTest --quick | --full [--render DIR --input plik.wav]` (docs/testing.md).
+
+## Kolejność z korektorem (po scaleniu z ADR 0009)
+
+Korekcja wejścia działa przed wszystkim, więc generator (opóźnienie wejścia pogłosu) słyszy już skorygowany sygnał.
+Na ścieżce Wet kolejność to: splot → korekcja pogłosu (z odczepami analizatora) → modulacja falami → poziom Wet.
+Analizator korekcji pokazuje więc stałą barwę pogłosu, a fale są efektem wykonawczym na jej wierzchu.
+W edytorze FALE to trzecia zakładka widoku obok PRZESTRZEŃ (3D) i KOREKCJA (EQ); strona fal ma własny panel.

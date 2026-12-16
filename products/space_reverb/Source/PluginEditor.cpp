@@ -13,7 +13,7 @@ juce::String localNumber(double v, int decimals) { return i18n::number(v, decima
 } // namespace
 
 SpaceReverbEditor::SpaceReverbEditor(SpaceReverbProcessor& p)
-    : AudioProcessorEditor(p), processor(p), presetBar(p), roomView(p), controls(p), wavePage(p) {
+    : AudioProcessorEditor(p), processor(p), presetBar(p), roomView(p), controls(p), wavePage(p), eqView(p) {
     setLookAndFeel(&lookAndFeel);
 
     status.setFont(juce::FontOptions(12.5f));
@@ -30,18 +30,29 @@ SpaceReverbEditor::SpaceReverbEditor(SpaceReverbProcessor& p)
     advancedButton.onClick = [this] { setAdvanced(true); };
     addAndMakeVisible(basicButton);
     addAndMakeVisible(advancedButton);
-    // LIQUID WAVE GENERATOR page (replaces the room view while shown; the room keeps working).
-    wavesButton.setButtonText(tr("wave.button"));
-    wavesButton.setTooltip(tr("wave.button.tip"));
-    wavesButton.setClickingTogglesState(false);
-    wavesButton.onClick = [this] { showWaves(!wavesShown); };
-    addAndMakeVisible(wavesButton);
-    addChildComponent(wavePage);
 
     addAndMakeVisible(presetBar);
     addAndMakeVisible(roomView);
     addAndMakeVisible(controls);
     addAndMakeVisible(response);
+    addChildComponent(eqView);
+
+    spaceTab.setButtonText(tr("view.space"));
+    eqTab.setButtonText(tr("view.eq"));
+    spaceTab.setTooltip(tr("view.space.tip"));
+    eqTab.setTooltip(tr("view.eq.tip"));
+    spaceTab.onClick = [this] { showEq(false); };
+    eqTab.onClick = [this] { showEq(true); };
+    // LIQUID WAVE GENERATOR: third main view (its own control panel; the room keeps working).
+    wavesButton.setButtonText(tr("wave.button"));
+    wavesButton.setTooltip(tr("wave.button.tip"));
+    wavesButton.setClickingTogglesState(false);
+    wavesButton.onClick = [this] { showWaves(!wavesShown); };
+    addChildComponent(wavePage);
+    addAndMakeVisible(spaceTab);
+    addAndMakeVisible(eqTab);
+    addAndMakeVisible(wavesButton);
+    showEq(false);
 
     setAdvanced(false);
     setResizable(true, true);
@@ -68,11 +79,27 @@ void SpaceReverbEditor::setAdvanced(bool a) {
 }
 
 void SpaceReverbEditor::showWaves(bool w) {
+    // Clicking FALE again returns to the view shown before (space or equalizers).
     wavesShown = w;
-    wavesButton.setToggleState(w, juce::dontSendNotification);
-    wavePage.setVisible(w);
-    for (auto* c : std::initializer_list<juce::Component*>{&roomView, &controls, &response}) c->setVisible(!w);
+    updateViews();
     if (w) wavePage.refresh();
+}
+
+void SpaceReverbEditor::showEq(bool eq) {
+    wavesShown = false;
+    eqShown = eq;
+    updateViews();
+}
+
+void SpaceReverbEditor::updateViews() {
+    spaceTab.setToggleState(!wavesShown && !eqShown, juce::dontSendNotification);
+    eqTab.setToggleState(!wavesShown && eqShown, juce::dontSendNotification);
+    wavesButton.setToggleState(wavesShown, juce::dontSendNotification);
+    wavePage.setVisible(wavesShown);
+    controls.setVisible(!wavesShown);
+    roomView.setVisible(!wavesShown && !eqShown);
+    response.setVisible(!wavesShown && !eqShown);
+    eqView.setVisible(!wavesShown && eqShown);
     resized();
 }
 
@@ -97,14 +124,20 @@ void SpaceReverbEditor::resized() {
     head.removeFromRight(6);
     basicButton.setBounds(head.removeFromRight(120));
     head.removeFromRight(16);
-    wavesButton.setBounds(head.removeFromRight(110));
-    head.removeFromRight(16);
     status.setBounds(head);
     r.removeFromTop(1);
     presetBar.setBounds(r.removeFromTop(40));
 
+    // The wave page brings its own control panel, so it takes the full width under the view tabs.
+    if (!wavesShown) controls.setBounds(r.removeFromRight(juce::jlimit(320, 420, getWidth() / 4)));
+    auto tabs = r.removeFromTop(34).reduced(12, 4);
+    spaceTab.setBounds(tabs.removeFromLeft(190));
+    tabs.removeFromLeft(6);
+    eqTab.setBounds(tabs.removeFromLeft(190));
+    tabs.removeFromLeft(6);
+    wavesButton.setBounds(tabs.removeFromLeft(190));
     wavePage.setBounds(r);
-    controls.setBounds(r.removeFromRight(juce::jlimit(320, 420, getWidth() / 4)));
+    eqView.setBounds(r);
     response.setBounds(r.removeFromBottom(advanced ? 240 : 200));
     roomView.setBounds(r);
 }
@@ -163,8 +196,12 @@ void SpaceReverbEditor::updateStatus(const VisualSnapshotPtr& s) {
 void SpaceReverbEditor::timerCallback() {
     const auto s = processor.getVisualSnapshot();
     presetBar.refresh();
-    roomView.refresh(s);
-    response.setSnapshot(s);
+    if (wavesShown) {}
+    else if (eqShown) eqView.refresh();
+    else {
+        roomView.refresh(s);
+        response.setSnapshot(s);
+    }
     if (s != lastSnapshot) {
         controls.refresh(s);
         lastSnapshot = s;

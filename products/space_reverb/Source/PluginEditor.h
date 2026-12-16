@@ -1,6 +1,7 @@
 #pragma once
 #include "PluginProcessor.h"
 #include "ui/ControlPanel.h"
+#include "ui/EqView.h"
 #include "ui/PresetBar.h"
 #include "ui/ResponseView.h"
 #include "ui/RoomView3D.h"
@@ -28,6 +29,8 @@ private:
     void timerCallback() override;
     void setAdvanced(bool a);
     void showWaves(bool w);
+    void showEq(bool eq);
+    void updateViews();   // space / equalizers / waves: exactly one main view
     void updateStatus(const VisualSnapshotPtr& s);
 
     SpaceReverbProcessor& processor;
@@ -41,7 +44,10 @@ private:
     ui::ResponseView response;
     ui::WavePage wavePage;
     bool wavesShown = false;
+    ui::EqView eqView;
+    juce::TextButton spaceTab, eqTab;   // main view: 3D space, the equalizers or the waves (wavesButton)
     bool advanced = false;
+    bool eqShown = false;
     VisualSnapshotPtr lastSnapshot;
 };
 

@@ -1,9 +1,9 @@
 # Generator fal Liquid Wave
 
-Przycisk **FALE** u góry okna otwiera generator fal. Na powierzchni cieczy („basenie”) do czterech źródeł wytwarza
+Zakładka **FALE** (obok PRZESTRZEŃ (3D) i KOREKCJA (EQ)) otwiera generator fal. Na powierzchni cieczy („basenie”) do czterech źródeł wytwarza
 fale, a pogłos odczytuje powierzchnię w jednym miejscu, **punkcie odczytu** (biały celownik). Wysokość fali w tym
-punkcie, od −1 (dolina) do +1 (grzbiet), na bieżąco zmienia wybrane cechy pogłosu. Przycisk FALE świeci na niebiesko,
-gdy generator działa, także gdy oglądasz widok sali. Kliknij FALE ponownie, aby wrócić do widoku sali.
+punkcie, od −1 (dolina) do +1 (grzbiet), na bieżąco zmienia wybrane cechy pogłosu. Zakładka FALE świeci na niebiesko,
+gdy generator działa, także gdy oglądasz salę albo korekcję. Kliknij FALE ponownie, aby wrócić do poprzedniego widoku.
 
 ![Generator fal: cztery źródła, powierzchnia cieczy i sygnał modulacji](img/waves_on.png)
 

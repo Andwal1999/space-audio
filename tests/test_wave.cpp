@@ -1,5 +1,5 @@
 // LIQUID WAVE GENERATOR: every wave type, mixing, smoothness (no jumps), neutrality when off,
-// the modulated reverb stages and long-run stability (docs/adr/0009-liquid-wave-generator.md).
+// the modulated reverb stages and long-run stability (docs/adr/0010-liquid-wave-generator.md).
 #include "space/modulation/WaveField.h"
 #include "space/modulation/WaveModulator.h"
 #include "catch_amalgamated.hpp"

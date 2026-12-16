@@ -1,6 +1,7 @@
 #include "SceneParameters.h"
 #include "ui/Strings.h"
 #include "wave/WaveParameters.h"
+#include "eq/EqParameters.h"
 #include "space/materials/MaterialLibrary.h"
 #include <mutex>
 
@@ -465,6 +466,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
     l.add(std::move(room), std::move(mats), std::move(medium), std::move(src), std::move(lis), std::move(mix), std::move(creative));
     // LIQUID WAVE GENERATOR (real-time modulation, never a new simulation).
     addWaveParameters(l);
+    eq::addParameters(l);  // input and reverb equalizers (never restart the simulation)
     return l;
 }
 

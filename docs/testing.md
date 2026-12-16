@@ -11,6 +11,13 @@ studyjna”, jeśli nie stoi za tym pomiar; każda liczba w tabelach raportu poc
 | Testy jednostkowe silnika | `tests/space_tests` (Catch2) | Linux, Windows (CI) | ~10 s |
 | Testy jakości silnika | `tests/quality/space_quality_tests`, `space_rt_tests` (Catch2) | Linux, Windows (CI) | ~25 s |
 | Test jakości i wydajności wtyczki | `SpaceReverbQualityTest` (JUCE, prawdziwy procesor) | Linux (CI, pełny), Windows (CI, szybki) | 1–2 min szybki, ~10 min pełny |
+| Test korekcji (EQ wejścia i pogłosu) | `SpaceReverbEqTest` (JUCE, prawdziwy procesor) + `[eq]` w `space_tests` | Linux, Windows (CI) | ~30 s szybki, ~10 min pełny |
+
+`SpaceReverbEqTest` sprawdza: neutralność (EQ wyłączony / płaski = wyjście bit w bit równe wejściu, Bypass hosta),
+zgodność zmierzonej charakterystyki z rysowaną krzywą, działanie korekcji pogłosu tylko na Wet (bez ponownej
+symulacji), brak trzasków przy włączaniu / zmianie rodzaju / skokach parametrów, odczepy analizatora, brak alokacji
+i blokad w `processBlock`, koszt CPU oraz długą pracę z losową automatyzacją (60 s szybki, 600 s pełny).
+Charakterystyki filtrów są porównywane z wzorami RBJ Audio EQ Cookbook w `tests/test_parametric_eq.cpp`.
 
 ### 1. Fizyka względem rozwiązań analitycznych (`tests/quality/q_physics.cpp`)
 
@@ -86,10 +93,11 @@ SPACE_QUALITY_METRICS=$PWD/pomiary-silnik.tsv ctest --test-dir build/linux-relea
 
 # wtyczka (wymaga zależności JUCE, patrz README)
 cmake -S . -B build/plugin -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPACE_BUILD_PLUGIN=ON
-cmake --build build/plugin -j --target SpaceReverbQualityTest
+cmake --build build/plugin -j --target SpaceReverbQualityTest SpaceReverbEqTest
 Q=build/plugin/products/space_reverb/SpaceReverbQualityTest_artefacts/Release/SpaceReverbQualityTest
 SPACE_QUALITY_METRICS=$PWD/pomiary-wtyczka.tsv $Q --quick      # albo --full
 $Q --render-only odsluch                                         # pliki do odsłuchu
+build/plugin/products/space_reverb/SpaceReverbEqTest_artefacts/Release/SpaceReverbEqTest --quick   # korekcja (EQ)
 
 # tabele raportu z pomiarów (kolumna na platformę)
 cat pomiary-silnik.tsv pomiary-wtyczka.tsv > linux.tsv

@@ -3,7 +3,7 @@
 #include <cstdint>
 
 /**
- * LIQUID WAVE GENERATOR (docs/adr/0009-liquid-wave-generator.md).
+ * LIQUID WAVE GENERATOR (docs/adr/0010-liquid-wave-generator.md).
  *
  * A 2D "liquid surface" (a basin, coordinates -1..1 in both directions) on which up to four
  * independent wave sources make waves. The value of the surface at one point, the probe, is the
