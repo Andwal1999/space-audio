@@ -25,6 +25,7 @@ target_sources(SpaceReverb PRIVATE
   Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/SceneParameters.cpp Source/SimulationWorker.cpp
   Source/VisualSnapshot.cpp Source/Presets.cpp
   Source/ui/Strings.cpp Source/ui/Theme.cpp Source/ui/RoomView3D.cpp Source/ui/ResponseView.cpp Source/ui/ControlPanel.cpp Source/ui/PresetBar.cpp
+  Source/wave/WaveParameters.cpp Source/ui/WaveView.cpp Source/ui/WavePage.cpp
   Source/eq/EqParameters.cpp Source/ui/EqView.cpp)
 
 # Built-in preset libraries (data/presets/builtin.json: spaces, instrumenty.json: instruments) embedded in the binary.
@@ -36,7 +37,7 @@ target_compile_definitions(SpaceReverb PUBLIC
   JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
 
 target_link_libraries(SpaceReverb
-  PUBLIC space::acoustics space::render juce::juce_audio_utils juce::juce_dsp SpaceReverbPresetData
+  PUBLIC space::acoustics space::render space::modulation juce::juce_audio_utils juce::juce_dsp SpaceReverbPresetData
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
 
 # Headless smoke test of the processor (links the plugin's shared code).
@@ -64,6 +65,12 @@ target_sources(SpaceReverbPresetRender PRIVATE Tests/PresetRender.cpp)
 target_compile_definitions(SpaceReverbPresetRender PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(SpaceReverbPresetRender PRIVATE SpaceReverb juce::juce_recommended_config_flags)
 
+# Liquid Wave Generator: off = bit-exact, every wave type and target, clicks, Bypass / Dry / Wet,
+# real-time safety, CPU, long run; --render DIR writes listening files.
+juce_add_console_app(SpaceReverbWaveTest PRODUCT_NAME "SpaceReverbWaveTest")
+target_sources(SpaceReverbWaveTest PRIVATE Tests/WaveTest.cpp)
+target_compile_definitions(SpaceReverbWaveTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(SpaceReverbWaveTest PRIVATE SpaceReverb juce::juce_audio_formats juce::juce_recommended_config_flags ${CMAKE_DL_LIBS})
 # Input and reverb equalizers in the real processor: transparency, response, clicks, bypass,
 # analyser taps, real-time safety, CPU, long run. Usage: SpaceReverbEqTest [--quick | --full]
 juce_add_console_app(SpaceReverbEqTest PRODUCT_NAME "SpaceReverbEqTest")

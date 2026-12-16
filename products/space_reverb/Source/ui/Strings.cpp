@@ -386,6 +386,8 @@ const Entry kTable[] = {
     {"resp.modes.approx", "Room modes, APPROXIMATE (equivalent box), below %1 Hz:", "Mody sali, PRZYBLIŻONE (równoważny prostopadłościan), poniżej %1 Hz:"},
     {"resp.schroeder", "Schroeder frequency ≈ %1 Hz", "Częstotliwość Schroedera ≈ %1 Hz"},
 
+    // ---- LIQUID WAVE GENERATOR (kept in its own file)
+#include "StringsWave.inc"
     // ---- equalizers (KOREKCJA): input EQ and reverb EQ
     {"view.space", "SPACE (3D)", "PRZESTRZEŃ (3D)"},
     {"view.eq", "EQUALIZER", "KOREKCJA (EQ)"},

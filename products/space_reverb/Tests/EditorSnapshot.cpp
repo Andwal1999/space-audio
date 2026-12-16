@@ -274,6 +274,39 @@ int main(int argc, char** argv) {
     pump(proc, 30000);
     ok = save(*ed, dir.getChildFile("editor_creative_in_physical_mode.png")) && ok;
 
+    // LIQUID WAVE GENERATOR page: off (surface shown, not modulating), then four sources running
+    // with audio processed, so the scope and the meters show the real modulation.
+    if (!clickButton(*ed, juce::String::fromUTF8("FALE"))) { std::printf("FAILED to find FALE\n"); ok = false; }
+    clickButton(*ed, juce::String::fromUTF8("PODSTAWOWY"));
+    pump(proc, 1500);
+    ok = save(*ed, dir.getChildFile("waves_off.png")) && ok;
+    {
+        auto setW = [&](const juce::String& id, float v) { auto* prm = proc.state.getParameter(id); prm->setValueNotifyingHost(prm->convertTo0to1(v)); };
+        setW(wpid::enabled, 1.0f);
+        const int types[] = {1, 2, 6, 4};
+        for (int i = 0; i < 4; ++i) { setW(wpid::source(i, "enabled"), 1.0f); setW(wpid::source(i, "type"), static_cast<float>(types[i])); }
+        setW(wpid::modBrightness, 6.0f);
+        setW(wpid::modDelay, 12.0f);
+        juce::AudioBuffer<float> buf(2, 512);
+        juce::MidiBuffer midi;
+        juce::Random rnd(3);
+        for (int k = 0; k < 400; ++k) {   // ~4 s of audio, interleaved with the editor's timer
+            for (int c = 0; c < 2; ++c) for (int i = 0; i < 512; ++i) buf.setSample(c, i, 0.2f * (rnd.nextFloat() * 2.0f - 1.0f));
+            proc.processBlock(buf, midi);
+            if (k % 4 == 0) juce::MessageManager::getInstance()->runDispatchLoopUntil(40);
+        }
+        ok = save(*ed, dir.getChildFile("waves_on.png")) && ok;
+        clickButton(*ed, "ZAAWANSOWANY");
+        clickButton(*ed, juce::String::fromUTF8("● FALA 3"));
+        for (int k = 0; k < 100; ++k) {
+            proc.processBlock(buf, midi);
+            if (k % 4 == 0) juce::MessageManager::getInstance()->runDispatchLoopUntil(40);
+        }
+        ok = save(*ed, dir.getChildFile("waves_advanced_source3.png")) && ok;
+        clickButton(*ed, juce::String::fromUTF8("FALE"));
+        pump(proc, 500);
+        ok = save(*ed, dir.getChildFile("waves_back_to_room.png")) && ok;
+    }
     ok = eqShots(proc, *ed, dir) && ok;
 
     ed.reset();

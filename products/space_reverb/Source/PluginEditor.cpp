@@ -13,7 +13,7 @@ juce::String localNumber(double v, int decimals) { return i18n::number(v, decima
 } // namespace
 
 SpaceReverbEditor::SpaceReverbEditor(SpaceReverbProcessor& p)
-    : AudioProcessorEditor(p), processor(p), presetBar(p), roomView(p), controls(p), eqView(p) {
+    : AudioProcessorEditor(p), processor(p), presetBar(p), roomView(p), controls(p), wavePage(p), eqView(p) {
     setLookAndFeel(&lookAndFeel);
 
     status.setFont(juce::FontOptions(12.5f));
@@ -43,8 +43,15 @@ SpaceReverbEditor::SpaceReverbEditor(SpaceReverbProcessor& p)
     eqTab.setTooltip(tr("view.eq.tip"));
     spaceTab.onClick = [this] { showEq(false); };
     eqTab.onClick = [this] { showEq(true); };
+    // LIQUID WAVE GENERATOR: third main view (its own control panel; the room keeps working).
+    wavesButton.setButtonText(tr("wave.button"));
+    wavesButton.setTooltip(tr("wave.button.tip"));
+    wavesButton.setClickingTogglesState(false);
+    wavesButton.onClick = [this] { showWaves(!wavesShown); };
+    addChildComponent(wavePage);
     addAndMakeVisible(spaceTab);
     addAndMakeVisible(eqTab);
+    addAndMakeVisible(wavesButton);
     showEq(false);
 
     setAdvanced(false);
@@ -67,16 +74,32 @@ void SpaceReverbEditor::setAdvanced(bool a) {
     roomView.setAdvanced(a);
     controls.setAdvanced(a);
     response.setAdvanced(a);
+    wavePage.setAdvanced(a);
     resized();
 }
 
+void SpaceReverbEditor::showWaves(bool w) {
+    // Clicking FALE again returns to the view shown before (space or equalizers).
+    wavesShown = w;
+    updateViews();
+    if (w) wavePage.refresh();
+}
+
 void SpaceReverbEditor::showEq(bool eq) {
+    wavesShown = false;
     eqShown = eq;
-    spaceTab.setToggleState(!eq, juce::dontSendNotification);
-    eqTab.setToggleState(eq, juce::dontSendNotification);
-    roomView.setVisible(!eq);
-    response.setVisible(!eq);
-    eqView.setVisible(eq);
+    updateViews();
+}
+
+void SpaceReverbEditor::updateViews() {
+    spaceTab.setToggleState(!wavesShown && !eqShown, juce::dontSendNotification);
+    eqTab.setToggleState(!wavesShown && eqShown, juce::dontSendNotification);
+    wavesButton.setToggleState(wavesShown, juce::dontSendNotification);
+    wavePage.setVisible(wavesShown);
+    controls.setVisible(!wavesShown);
+    roomView.setVisible(!wavesShown && !eqShown);
+    response.setVisible(!wavesShown && !eqShown);
+    eqView.setVisible(!wavesShown && eqShown);
     resized();
 }
 
@@ -105,11 +128,15 @@ void SpaceReverbEditor::resized() {
     r.removeFromTop(1);
     presetBar.setBounds(r.removeFromTop(40));
 
-    controls.setBounds(r.removeFromRight(juce::jlimit(320, 420, getWidth() / 4)));
+    // The wave page brings its own control panel, so it takes the full width under the view tabs.
+    if (!wavesShown) controls.setBounds(r.removeFromRight(juce::jlimit(320, 420, getWidth() / 4)));
     auto tabs = r.removeFromTop(34).reduced(12, 4);
-    spaceTab.setBounds(tabs.removeFromLeft(200));
+    spaceTab.setBounds(tabs.removeFromLeft(190));
     tabs.removeFromLeft(6);
-    eqTab.setBounds(tabs.removeFromLeft(200));
+    eqTab.setBounds(tabs.removeFromLeft(190));
+    tabs.removeFromLeft(6);
+    wavesButton.setBounds(tabs.removeFromLeft(190));
+    wavePage.setBounds(r);
     eqView.setBounds(r);
     response.setBounds(r.removeFromBottom(advanced ? 240 : 200));
     roomView.setBounds(r);
@@ -169,7 +196,8 @@ void SpaceReverbEditor::updateStatus(const VisualSnapshotPtr& s) {
 void SpaceReverbEditor::timerCallback() {
     const auto s = processor.getVisualSnapshot();
     presetBar.refresh();
-    if (eqShown) eqView.refresh();
+    if (wavesShown) {}
+    else if (eqShown) eqView.refresh();
     else {
         roomView.refresh(s);
         response.setSnapshot(s);
@@ -181,6 +209,11 @@ void SpaceReverbEditor::timerCallback() {
         controls.refresh(s); // cheap: keeps position read-outs in metres current while the room is resized
     }
     updateStatus(s);
+    if (wavesShown) wavePage.refresh();
+    // The FALE button glows while the generator modulates the reverb (also from the room page).
+    const bool wavesOn = processor.state.getRawParameterValue(wpid::enabled)->load() > 0.5f;
+    wavesButton.setColour(juce::TextButton::textColourOffId, wavesOn ? ui::colours::accent : ui::colours::textDim);
+    wavesButton.setColour(juce::TextButton::textColourOnId, wavesOn ? ui::colours::accent.brighter(0.4f) : ui::colours::text);
 }
 
 } // namespace spacereverb

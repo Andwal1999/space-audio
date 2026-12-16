@@ -12,11 +12,13 @@ engine/                 silnik fizyczny, C++20, BEZ JUCE (współdzielony z przy
   materials/            biblioteka materiałów (data/materials/builtin.json wkompilowany w kod), modele kąta i ośrodka
   acoustics/            scena (SceneDesc, JSON), źródła pozorne, ray tracing, synteza późnego pogłosu, mody, analiza
   render/               splot bez latencji (partycjonowany), plany FFT, korektor parametryczny (ParametricEq, ADR 0009)
+  modulation/           generator fal Liquid Wave: pole fal 2D (WaveField) i modulator pogłosu (WaveModulator), ADR 0010
 products/space_reverb/  wtyczka JUCE (VST3 + Standalone)
   Source/               procesor, parametry (SceneParameters), wątek symulacji (SimulationWorker), edytor
   Source/eq/            korekcja wejścia i pogłosu: parametry eq_in_* / eq_wet_*, odczepy analizatora (lock-free)
-  Source/ui/            interfejs: Strings (wszystkie teksty, PL/EN), ControlPanel, RoomView3D, ResponseView, EqView, Theme
-  Tests/                PluginSmokeTest (bez GUI), EditorSnapshot (zrzuty ekranu PNG), PluginEqTest (korekcja)
+  Source/wave/          generator fal: parametry wave_* (WaveParameters), poza presetami przestrzeni
+  Source/ui/            interfejs: Strings (wszystkie teksty, PL/EN), ControlPanel, RoomView3D, ResponseView, EqView, WavePage/WaveView, Theme
+  Tests/                PluginSmokeTest (bez GUI), EditorSnapshot (zrzuty ekranu PNG), PluginEqTest (korekcja), WaveTest (generator fal)
 tools/spacecli/         narzędzie wiersza poleceń: render sceny, tabela materiałów, właściwości ośrodka
 tools/docs/             budowanie instrukcji użytkownika (HTML) i odświeżanie zrzutów
 tools/reference/        skrypty danych referencyjnych (CoolProp) do testów

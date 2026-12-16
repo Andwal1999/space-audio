@@ -2,6 +2,8 @@
 #include "Presets.h"
 #include "SimulationWorker.h"
 #include "VisualSnapshot.h"
+#include "wave/WaveParameters.h"
+#include "space/modulation/WaveModulator.h"
 #include "eq/EqParameters.h"
 #include "eq/SpectrumTap.h"
 #include "space/render/ParametricEq.h"
@@ -70,6 +72,15 @@ public:
 
     juce::AudioProcessorValueTreeState state;
 
+    /** Message thread: newest wave surface state published by the audio thread (false if none new). */
+    bool readWaveState(space::modulation::WaveState& out) { return waveStateOut.read(out); }
+    /** Message thread: newest values of the modulated reverb stages (false if none new). */
+    bool readWaveReadout(space::modulation::ModulationReadout& out) { return waveReadoutOut.read(out); }
+    /** Message thread: modulation signal history (one value per generator step). */
+    const space::modulation::FloatHistory& getWaveHistory() const { return waveHistory; }
+    /** Generator steps per second at the current sample rate. */
+    double getWaveStepRate() const { return currentRate.load() / space::modulation::WaveModulator::kControlInterval; }
+
     /** Message thread: built-in and user presets. */
     PresetManager& getPresets() { return presets; }
 
@@ -115,6 +126,15 @@ private:
     int maxBlock = 0;
     std::vector<float> mono, wetL, wetR, prevL, prevR;
     juce::SmoothedValue<float> dryGain, wetGain;
+
+    // LIQUID WAVE GENERATOR: runs on the audio thread (allocation-free); the editor gets copies.
+    WaveParameterReader waveParams{state};
+    space::modulation::WaveSettings waveSettings;
+    space::modulation::ModulationDepths waveDepths;
+    space::modulation::WaveModulator waves;
+    space::modulation::LatestValue<space::modulation::WaveState> waveStateOut;
+    space::modulation::LatestValue<space::modulation::ModulationReadout> waveReadoutOut;
+    space::modulation::FloatHistory waveHistory;
 };
 
 } // namespace spacereverb
