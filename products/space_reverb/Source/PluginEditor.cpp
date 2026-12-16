@@ -13,7 +13,7 @@ juce::String localNumber(double v, int decimals) { return i18n::number(v, decima
 } // namespace
 
 SpaceReverbEditor::SpaceReverbEditor(SpaceReverbProcessor& p)
-    : AudioProcessorEditor(p), processor(p), presetBar(p), roomView(p), controls(p) {
+    : AudioProcessorEditor(p), processor(p), presetBar(p), roomView(p), controls(p), wavePage(p) {
     setLookAndFeel(&lookAndFeel);
 
     status.setFont(juce::FontOptions(12.5f));
@@ -30,6 +30,13 @@ SpaceReverbEditor::SpaceReverbEditor(SpaceReverbProcessor& p)
     advancedButton.onClick = [this] { setAdvanced(true); };
     addAndMakeVisible(basicButton);
     addAndMakeVisible(advancedButton);
+    // LIQUID WAVE GENERATOR page (replaces the room view while shown; the room keeps working).
+    wavesButton.setButtonText(tr("wave.button"));
+    wavesButton.setTooltip(tr("wave.button.tip"));
+    wavesButton.setClickingTogglesState(false);
+    wavesButton.onClick = [this] { showWaves(!wavesShown); };
+    addAndMakeVisible(wavesButton);
+    addChildComponent(wavePage);
 
     addAndMakeVisible(presetBar);
     addAndMakeVisible(roomView);
@@ -56,6 +63,16 @@ void SpaceReverbEditor::setAdvanced(bool a) {
     roomView.setAdvanced(a);
     controls.setAdvanced(a);
     response.setAdvanced(a);
+    wavePage.setAdvanced(a);
+    resized();
+}
+
+void SpaceReverbEditor::showWaves(bool w) {
+    wavesShown = w;
+    wavesButton.setToggleState(w, juce::dontSendNotification);
+    wavePage.setVisible(w);
+    for (auto* c : std::initializer_list<juce::Component*>{&roomView, &controls, &response}) c->setVisible(!w);
+    if (w) wavePage.refresh();
     resized();
 }
 
@@ -80,10 +97,13 @@ void SpaceReverbEditor::resized() {
     head.removeFromRight(6);
     basicButton.setBounds(head.removeFromRight(120));
     head.removeFromRight(16);
+    wavesButton.setBounds(head.removeFromRight(110));
+    head.removeFromRight(16);
     status.setBounds(head);
     r.removeFromTop(1);
     presetBar.setBounds(r.removeFromTop(40));
 
+    wavePage.setBounds(r);
     controls.setBounds(r.removeFromRight(juce::jlimit(320, 420, getWidth() / 4)));
     response.setBounds(r.removeFromBottom(advanced ? 240 : 200));
     roomView.setBounds(r);
@@ -152,6 +172,11 @@ void SpaceReverbEditor::timerCallback() {
         controls.refresh(s); // cheap: keeps position read-outs in metres current while the room is resized
     }
     updateStatus(s);
+    if (wavesShown) wavePage.refresh();
+    // The FALE button glows while the generator modulates the reverb (also from the room page).
+    const bool wavesOn = processor.state.getRawParameterValue(wpid::enabled)->load() > 0.5f;
+    wavesButton.setColour(juce::TextButton::textColourOffId, wavesOn ? ui::colours::accent : ui::colours::textDim);
+    wavesButton.setColour(juce::TextButton::textColourOnId, wavesOn ? ui::colours::accent.brighter(0.4f) : ui::colours::text);
 }
 
 } // namespace spacereverb

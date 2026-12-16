@@ -357,6 +357,9 @@ const Entry kTable[] = {
     {"resp.modes", "Room modes in the sound (wave model below %1 Hz):", "Mody sali w dźwięku (model falowy poniżej %1 Hz):"},
     {"resp.modes.approx", "Room modes, APPROXIMATE (equivalent box), below %1 Hz:", "Mody sali, PRZYBLIŻONE (równoważny prostopadłościan), poniżej %1 Hz:"},
     {"resp.schroeder", "Schroeder frequency ≈ %1 Hz", "Częstotliwość Schroedera ≈ %1 Hz"},
+
+    // ---- LIQUID WAVE GENERATOR (kept in its own file)
+#include "StringsWave.inc"
 };
 
 std::atomic<Language> gLanguage{Language::Polish};

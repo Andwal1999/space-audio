@@ -26,6 +26,7 @@ add_subdirectory(engine/geometry)
 add_subdirectory(engine/materials)
 add_subdirectory(engine/acoustics)
 add_subdirectory(engine/render)
+add_subdirectory(engine/modulation)
 
 if(SPACE_BUILD_TOOLS)
   add_subdirectory(tools/spacecli)

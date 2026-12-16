@@ -40,6 +40,10 @@ void SpaceReverbProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     dryGain.reset(sampleRate, 0.05);
     wetGain.reset(sampleRate, 0.05);
     fadeLen = juce::jmax(1, static_cast<int>(0.08 * sampleRate)); // 80 ms crossfade between IRs
+    waveParams.read(waveSettings, waveDepths);
+    waves.setSettings(waveSettings, waveDepths);
+    waves.prepare(sampleRate, maxBlock);
+    waves.setHistory(&waveHistory);
     setLatencySamples(0);
     {
         // History for priming new IRs: the longest IR plus the convolver pipeline, plus margin
@@ -177,6 +181,8 @@ void SpaceReverbProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         }
     dryGain.setTargetValue(juce::Decibels::decibelsToGain(state.getRawParameterValue(pid::dry)->load(), -59.9f));
     wetGain.setTargetValue(juce::Decibels::decibelsToGain(state.getRawParameterValue(pid::wet)->load(), -59.9f));
+    waveParams.read(waveSettings, waveDepths);
+    waves.setSettings(waveSettings, waveDepths);
 
     for (int start = 0; start < total; start += maxBlock) {
         const int n = juce::jmin(maxBlock, total - start);
@@ -185,6 +191,9 @@ void SpaceReverbProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             for (int c = 0; c < numIn; ++c) s += buffer.getSample(c, start + i);
             mono[i] = numIn > 0 ? s / static_cast<float>(numIn) : 0.0f;
         }
+        // Wave generator: advances the waves and applies the modulated delay to the reverb input
+        // (before the history ring, so new impulse responses are primed with what the reverb heard).
+        waves.processInput(mono.data(), n);
         const std::int64_t at = written.load(std::memory_order_relaxed);
         if (incoming != nullptr) {
             // Catch up by at most two chunks per chunk in real time (a short, bounded extra cost),
@@ -204,15 +213,19 @@ void SpaceReverbProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         const bool fading = previous != nullptr && fadePos < fadeLen;
         if (fading) renderWet(previous, mono.data(), prevL.data(), prevR.data(), n);
 
-        for (int i = 0; i < n; ++i) {
-            float l = wetL[i], r = wetR[i];
-            if (fading) {
+        if (fading)
+            for (int i = 0; i < n; ++i) {
                 const float t = fadePos < fadeLen ? static_cast<float>(fadePos) / static_cast<float>(fadeLen) : 1.0f;
                 const float gNew = 0.5f - 0.5f * std::cos(juce::MathConstants<float>::pi * t);
-                l = gNew * l + (1.0f - gNew) * prevL[i];
-                r = gNew * r + (1.0f - gNew) * prevR[i];
+                wetL[i] = gNew * wetL[i] + (1.0f - gNew) * prevL[i];
+                wetR[i] = gNew * wetR[i] + (1.0f - gNew) * prevR[i];
                 ++fadePos;
             }
+        // Wave generator: level, colour, width and position of the reverb (no-op when it is off).
+        waves.processWet(wetL.data(), wetR.data(), n);
+
+        for (int i = 0; i < n; ++i) {
+            const float l = wetL[i], r = wetR[i];
             const float dg = dryGain.getNextValue(), wg = wetGain.getNextValue();
             const float inL = numIn > 0 ? buffer.getSample(0, start + i) : 0.0f;
             const float inR = numIn > 1 ? buffer.getSample(1, start + i) : inL;
@@ -226,6 +239,8 @@ void SpaceReverbProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     }
     for (int c = 2; c < numOut; ++c) buffer.clear(c, 0, total);
     readyForNext.store(previous == nullptr && incoming == nullptr);
+    waveStateOut.publish(waves.generatorState());
+    waveReadoutOut.publish(waves.readout());
 }
 
 void SpaceReverbProcessor::getStateInformation(juce::MemoryBlock& destData) {

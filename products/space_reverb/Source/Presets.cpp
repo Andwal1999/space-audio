@@ -1,4 +1,5 @@
 #include "Presets.h"
+#include "wave/WaveParameters.h"
 #include "SceneParameters.h"
 #include <BinaryData.h>
 #include <algorithm>
@@ -56,7 +57,8 @@ PresetManager::PresetManager(juce::AudioProcessorValueTreeState& s) : state(s) {
 }
 
 bool PresetManager::isPresetParameter(const juce::String& id) {
-    return id != pid::dry && id != pid::wet && id != pid::quality;
+    // The wave generator is a performance effect, not part of the space: presets keep it as it is.
+    return id != pid::dry && id != pid::wet && id != pid::quality && !isWaveParameter(id);
 }
 
 juce::File PresetManager::userFolder() {

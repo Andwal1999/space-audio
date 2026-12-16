@@ -59,6 +59,20 @@ studyjna”, jeśli nie stoi za tym pomiar; każda liczba w tabelach raportu poc
 - konfiguracje kanałów mono→mono, mono→stereo, stereo→stereo;
 - soak wtyczki: 60 s (pełny: 600 s) szumu różowego z automatyzacją sceny co 3 s; NaN/inf, poziom, pamięć RSS.
 
+### 5. Generator fal Liquid Wave (`tests/test_wave.cpp`, `products/space_reverb/Tests/WaveTest.cpp`)
+
+- silnik (`space_wave_tests`, ctest): każdy z 7 rodzajów fal porusza punkt odczytu, zostaje w −1…1 i nie skacze;
+  rodzaje różnią się od siebie; częstotliwość = liczba drgań; prędkość = opóźnienie fali między dwoma punktami;
+  mieszanie Suma / Iloczyn / Przewaga zgodne z definicją; każda zmiana ustawienia w trakcie bez skoku;
+  godzina pracy bez NaN i z ograniczonymi licznikami; szum okresowy bez szwu; moduł wyłączony = neutralny co do bitu;
+  każdy cel (poziom, jasność, szerokość, położenie, opóźnienie) zgodny z ustawioną głębokością; opóźnienie bez skoków;
+- wtyczka (`SpaceReverbWaveTest --quick | --full`): wyłączony generator = wyjście identyczne co do bitu, po wyłączeniu
+  powrót do brzmienia bez generatora; każdy rodzaj fali i każdy cel realnie zmienia wyjście; trzaski (ton 440 Hz,
+  wszystkie cele naraz, automatyzacja rodzaju, częstotliwości, położenia, mieszania i włączania co 0,5 s);
+  Bypass i Dry co do bitu; średni poziom z falami i bez; brak alokacji i blokad w `processBlock`; koszt CPU przy
+  44,1–192 kHz; długa praca 120 s (pełny: 1200 s) z losową zmianą wszystkich 49 parametrów co 0,25 s;
+  `--render DIR [--input plik.wav]` zapisuje pliki do odsłuchu (każdy rodzaj fali z innym celem).
+
 Wyniki, które przekraczają kryterium z powodu **znanego i zgłoszonego** błędu, są oznaczone jako
 `ZNANY BŁĄD` (wtyczka) lub `[!mayfail]` (Catch2): widać je w każdym przebiegu, ale nie blokują CI.
 Po naprawie wystarczy zdjąć oznaczenie.
