@@ -182,52 +182,62 @@ void ParametricEq::glide(Band& b) {
     updateCoefficients(b);
 }
 
-void ParametricEq::processBand(Band& b, float* const* ch, int numChannels, int start, int n) {
-    const bool fading = b.mix != b.mixTarget;
-    double mixEnd = b.mix;
-    for (int c = 0; c < numChannels; ++c) {
-        float* x = ch[c] + start;
-        auto& state = b.s[static_cast<std::size_t>(c)];
-        if (!fading && b.sections == 1) {
-            // Most common case: one section, fully on. Coefficients and state in registers.
-            const auto cf = b.c[0];
-            double s1 = state[0][0], s2 = state[0][1];
-            for (int i = 0; i < n; ++i) {
-                const double v0 = x[i];
-                const double v3 = v0 - s2;
-                const double v1 = cf.a1 * s1 + cf.a2 * v3;
-                const double v2 = s2 + cf.a2 * s1 + cf.a3 * v3;
-                s1 = 2.0 * v1 - s1;
-                s2 = 2.0 * v2 - s2;
-                x[i] = static_cast<float>(cf.m0 * v0 + cf.m1 * v1 + cf.m2 * v2);
+namespace {
+/**
+ * One band over n samples of NC channels. The channels run side by side in the same loop: the
+ * filter recursion is a serial chain, so two independent chains keep the CPU busy (about twice
+ * the throughput of one channel after the other).
+ */
+template <int NC, typename Coeffs, typename State>
+double runBand(const Coeffs* cf, int sections, State& state, float* const* ch, int start, int n, double mix, double mixTarget,
+               double mixStep) {
+    const bool fading = mix != mixTarget;
+    if (!fading && sections == 1) {
+        // Most common case: one section, fully on. Coefficients and state in registers.
+        const auto c = cf[0];
+        double s1[NC], s2[NC];
+        for (int k = 0; k < NC; ++k) { s1[k] = state[static_cast<std::size_t>(k)][0][0]; s2[k] = state[static_cast<std::size_t>(k)][0][1]; }
+        for (int i = start; i < start + n; ++i)
+            for (int k = 0; k < NC; ++k) {
+                const double v0 = ch[k][i];
+                const double v3 = v0 - s2[k];
+                const double v1 = c.a1 * s1[k] + c.a2 * v3;
+                const double v2 = s2[k] + c.a2 * s1[k] + c.a3 * v3;
+                s1[k] = 2.0 * v1 - s1[k];
+                s2[k] = 2.0 * v2 - s2[k];
+                ch[k][i] = static_cast<float>(c.m0 * v0 + c.m1 * v1 + c.m2 * v2);
             }
-            state[0][0] = s1;
-            state[0][1] = s2;
-            continue;
-        }
-        double mix = b.mix;
-        for (int i = 0; i < n; ++i) {
-            const double in = x[i];
-            double v = in;
-            for (int k = 0; k < b.sections; ++k) {
-                const auto& cf = b.c[static_cast<std::size_t>(k)];
-                auto& st = state[static_cast<std::size_t>(k)];
-                const double v3 = v - st[1];
-                const double v1 = cf.a1 * st[0] + cf.a2 * v3;
-                const double v2 = st[1] + cf.a2 * st[0] + cf.a3 * v3;
-                st[0] = 2.0 * v1 - st[0];
-                st[1] = 2.0 * v2 - st[1];
-                v = cf.m0 * v + cf.m1 * v1 + cf.m2 * v2;
-            }
-            if (fading) {
-                mix = b.mixTarget > mix ? std::min(b.mixTarget, mix + mixStep) : std::max(b.mixTarget, mix - mixStep);
-                v = in + mix * (v - in);
-            }
-            x[i] = static_cast<float>(v);
-        }
-        mixEnd = mix;  // every channel ramps from the same start
+        for (int k = 0; k < NC; ++k) { state[static_cast<std::size_t>(k)][0][0] = s1[k]; state[static_cast<std::size_t>(k)][0][1] = s2[k]; }
+        return mix;
     }
-    b.mix = mixEnd;
+    // Cascades (steep HP / LP) and fades: sample by sample through all sections, in double.
+    for (int i = start; i < start + n; ++i) {
+        if (fading) mix = mixTarget > mix ? std::min(mixTarget, mix + mixStep) : std::max(mixTarget, mix - mixStep);
+        for (int k = 0; k < NC; ++k) {
+            const double in = ch[k][i];
+            double v = in;
+            auto& st = state[static_cast<std::size_t>(k)];
+            for (int j = 0; j < sections; ++j) {
+                const auto& c = cf[j];
+                auto& sj = st[static_cast<std::size_t>(j)];
+                const double v3 = v - sj[1];
+                const double v1 = c.a1 * sj[0] + c.a2 * v3;
+                const double v2 = sj[1] + c.a2 * sj[0] + c.a3 * v3;
+                sj[0] = 2.0 * v1 - sj[0];
+                sj[1] = 2.0 * v2 - sj[1];
+                v = c.m0 * v + c.m1 * v1 + c.m2 * v2;
+            }
+            if (fading) v = in + mix * (v - in);
+            ch[k][i] = static_cast<float>(v);
+        }
+    }
+    return mix;
+}
+} // namespace
+
+void ParametricEq::processBand(Band& b, float* const* ch, int numChannels, int start, int n) {
+    b.mix = numChannels == 2 ? runBand<2>(b.c.data(), b.sections, b.s, ch, start, n, b.mix, b.mixTarget, mixStep)
+                             : runBand<1>(b.c.data(), b.sections, b.s, ch, start, n, b.mix, b.mixTarget, mixStep);
 }
 
 void ParametricEq::process(float* const* channels, int numChannels, int n) {

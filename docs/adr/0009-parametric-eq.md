@@ -40,7 +40,7 @@ it is off, must not click, and must be safe on the audio thread.
 ## Consequences
 
 - No latency, no allocation and no locks in `processBlock` (probed by `SpaceReverbEqTest`).
-- CPU: ~0.7 % of one core for 8 bands stereo at 48 kHz in the engine benchmark; in the plugin
-  1-5 % extra for both equalizers fully loaded (4 x 48 dB/oct, constant automation, analyser) at
-  48-96 kHz (`SpaceReverbEqTest`).
+- CPU (Linux container, one core, both equalizers fully loaded: 2 x 6 bands with 4 x 48 dB/oct,
+  one band always gliding, stereo): ~0.8 % at 48 kHz, ~1.5 % at 96 kHz, ~3.3 % at 192 kHz
+  (`SpaceReverbEqTest`). Typical settings (bells and shelves) cost a fraction of that.
 - The EQ is not part of the physical simulation: it is a mixing tool after / before it.
