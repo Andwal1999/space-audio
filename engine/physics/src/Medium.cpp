@@ -92,6 +92,14 @@ MediumState MediumState::pure(Gas g) {
     return s;
 }
 
+MediumState MediumState::ofLiquid(Liquid l) {
+    MediumState s;
+    s.type = MediumType::Liquid;
+    s.liquid = l;
+    s.temperatureC = liquid::info(l).typicalTemperatureC;
+    return s;
+}
+
 double waterSaturationPressure(double T) {
     const double C = -6.8346 * std::pow(273.16 / T, 1.261) + 4.6151;
     return kP0 * std::pow(10.0, C);
@@ -115,6 +123,7 @@ std::string toString(MediumType t) {
     switch (t) {
         case MediumType::Vacuum: return "vacuum";
         case MediumType::Mixture: return "mixture";
+        case MediumType::Liquid: return "liquid";
         default: return "air";
     }
 }
@@ -123,11 +132,101 @@ bool mediumTypeFromString(const std::string& s, MediumType& out) {
     if (s == "air") { out = MediumType::Air; return true; }
     if (s == "vacuum") { out = MediumType::Vacuum; return true; }
     if (s == "mixture" || s == "gas") { out = MediumType::Mixture; return true; }
+    if (s == "liquid") { out = MediumType::Liquid; return true; }
     return false;
 }
 
-MediumProperties computeMedium(const MediumState& st, AbsorptionModel model) {
+namespace {
+
+// Liquids (docs/medium-model.md, "Liquids"): density and speed of sound from reference equations of state
+// (CoolProp tables), UNESCO formulas (sea water) or one published measurement (acids). Absorption:
+//  - fresh, sea and heavy water: Francois & Garrison (1982), measured (pure-water term + boric acid and
+//    MgSO4 relaxations of sea water). Heavy water: pure-water term scaled with the viscosity ratio (estimate).
+//  - other liquids: classical absorption (shear viscosity, heat conduction) plus a bulk viscosity equal to
+//    the shear viscosity (estimate: measured ratios of simple liquids are ~0.5..3).
+// In the audio band every liquid absorbs very little over room distances: the character of a liquid room
+// comes from its speed of sound (4x faster in water) and from how its impedance compares with the walls.
+MediumProperties computeLiquid(const MediumState& st) {
     MediumProperties m;
+    m.liquid = true;
+    m.liquidKind = st.liquid;
+    m.freeSurface = st.freeSurface;
+    const auto& inf = liquid::info(st.liquid);
+    if (!(st.pressurePa > 0.0) || !std::isfinite(st.temperatureC)) {
+        m.propagates = false;
+        m.addNote("medium.invalid_state", "Invalid medium state (non-positive temperature/pressure or humidity outside 0..100 %).");
+        m.attenuationConfidence.fill(Confidence::OutOfRange);
+        return m;
+    }
+    const auto ls = liquid::properties(st.liquid, st.temperatureC, st.pressurePa, st.salinityPsu);
+    m.temperatureC = ls.temperatureK - constants::kelvinOffset;
+    m.pressurePa = ls.pressurePa;
+    const Confidence thermo = inf.data == LiquidData::Fixed ? Confidence::Estimated
+                            : ls.temperatureClamped ? Confidence::OutOfRange : Confidence::Standard;
+    const double c = ls.speedOfSound, rho = ls.density;
+    m.speedOfSound = {c, thermo};
+    m.density = {rho, thermo};
+    m.characteristicImpedance = {rho * c, thermo};
+    m.viscosity = {ls.viscosity, inf.data == LiquidData::EquationOfState ? Confidence::Standard : Confidence::Estimated};
+    m.thermalConductivity = {ls.thermalConductivity, ls.thermalConductivity > 0 ? Confidence::Standard : Confidence::Estimated};
+    m.specificHeatCp = {ls.cp, ls.cp > 0 ? Confidence::Standard : Confidence::Estimated};
+    m.heatCapacityRatio = {ls.gamma, ls.cp > 0 ? Confidence::Standard : Confidence::Estimated};
+    m.compressibility = {0.0, Confidence::Estimated};
+
+    if (ls.temperatureClamped)
+        m.addNote("liquid.temperature_clamped", "Temperature outside the range in which this liquid is modelled: the nearest limit is used.");
+    if (ls.pressureRaised)
+        m.addNote("liquid.pressure_raised", "Pressure below the vapour pressure (the liquid would boil): computed for a closed vessel at the vapour pressure.");
+    if (st.liquid == Liquid::LiquidHelium)
+        m.addNote("liquid.helium", "Liquid helium I (above 2.17 K). Superfluid helium II and its second sound are not modelled.");
+    if (inf.data == LiquidData::Fixed)
+        m.addNote("liquid.fixed_data", "Acid: one published measurement near room temperature; temperature and pressure dependence are not modelled (estimate).");
+    if (st.liquid == Liquid::SeaWater)
+        m.addNote("liquid.seawater", "Sea water: UNESCO 1983 sound speed and density, Francois-Garrison absorption (salinity and pH).");
+
+    // ---- absorption ----
+    const double tC = m.temperatureC;
+    const double kDbKmToNp = 1.0 / 8.685889638065035e3; // dB/km -> Np/m
+    if (st.liquid == Liquid::Water || st.liquid == Liquid::SeaWater || st.liquid == Liquid::HeavyWater) {
+        const double s = st.liquid == Liquid::SeaWater ? std::clamp(st.salinityPsu, 0.0, 42.0) : 0.0;
+        // Francois-Garrison is fitted for -2..22 C; above 40 C its pure-water term is extrapolated.
+        auto fg = liquid::francoisGarrison(std::min(tC, 40.0), s, std::clamp(st.pH, 6.0, 9.0), c);
+        double waterA = fg.waterA;
+        if (tC > 40.0) waterA *= ls.viscosity / liquid::properties(Liquid::Water, 40.0, 101325.0, 0.0).viscosity;
+        if (st.liquid == Liquid::HeavyWater)
+            waterA *= ls.viscosity / liquid::properties(Liquid::Water, tC, ls.pressurePa, 0.0).viscosity;
+        m.classicalPerHz2 = waterA * kDbKmToNp * 1e-6;
+        if (fg.boricKHz > 0.0)
+            m.relaxations.push_back({"Boric acid (sea water)", fg.boricKHz * 1e3, fg.boricA * c / (8.685889638065035e6 * constants::pi),
+                                     Confidence::Estimated});
+        if (fg.mgso4KHz > 0.0)
+            m.relaxations.push_back({"Magnesium sulphate (sea water)", fg.mgso4KHz * 1e3, fg.mgso4A * c / (8.685889638065035e6 * constants::pi),
+                                     Confidence::Estimated});
+    } else {
+        // alpha_classical = omega^2 / (2 rho c^3) (4/3 mu + mu_b + (gamma-1) kappa / cp), mu_b = mu (estimate).
+        const double mu = ls.viscosity;
+        const double thermal = ls.cp > 0.0 ? (ls.gamma - 1.0) * ls.thermalConductivity / ls.cp : 0.0;
+        m.classicalPerHz2 = 4.0 * constants::pi * constants::pi / (2.0 * rho * c * c * c) * (4.0 / 3.0 * mu + mu + thermal);
+    }
+    for (std::size_t b = 0; b < kNumBands; ++b) {
+        m.attenuationDbPerM[b] = m.attenuationDbPerMAt(bandCentreHz(b));
+        m.attenuationConfidence[b] = ls.temperatureClamped ? Confidence::OutOfRange : Confidence::Estimated;
+    }
+    m.addNote("liquid.walls",
+              "Liquid: walls reflect according to the impedance of the wall material (density, wave speeds) against the liquid; "
+              "absorption tables measured in air are not used.");
+    if (st.freeSurface)
+        m.addNote("liquid.free_surface", "The ceiling is the free surface of the liquid: almost total reflection with inverted phase.");
+    return m;
+}
+
+} // namespace
+
+MediumProperties computeMedium(const MediumState& st, AbsorptionModel model) {
+    if (st.type == MediumType::Liquid) return computeLiquid(st);
+    MediumProperties m;
+    m.temperatureC = st.temperatureC;
+    m.pressurePa = st.pressurePa;
     auto invalid = [&](const std::string& key, const std::string& text) {
         m.propagates = false;
         m.addNote(key, text);

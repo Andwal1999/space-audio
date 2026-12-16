@@ -68,6 +68,8 @@ double axialDecayBoundT60(const ShoeboxRoom& room, const MediumProperties& mediu
 double decayTimeToLevel(const EnergyHistogram& h, double levelDb);
 /** Energy in band b after the end of the histogram, from the decay of its last 40 % (0 if it cannot be estimated). */
 double energyBeyondEnd(const EnergyHistogram& h, std::size_t band);
+/** Longest decay time (T60, s) over the bands, from the decay rate at the end of the histogram; 0 if unknown. */
+double tailDecayT60(const EnergyHistogram& h);
 
 /** Run the complete stage-2 simulation for a scene. Throws std::runtime_error on invalid scenes. */
 SimulationResult simulate(const SceneDesc& scene);

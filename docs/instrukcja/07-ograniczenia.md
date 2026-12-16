@@ -15,6 +15,8 @@ SPACE REVERB nie twierdzi, że jest dokładniejszy, niż pozwalają użyte model
   pasm. Rozpraszanie bez danych pomiarowych jest szacowane z chropowatości.
 - **Gazy:** pochłanianie w innych gazach niż powietrze jest szacowane; nie modelujemy dyspersji ani strat w warstwie
   przyściennej przy bardzo niskim ciśnieniu. Ośrodek jest jednorodny (jeden gaz lub mieszanina w całej sali).
+- **Ciecze:** ściany w cieczy są liczone jako gruba warstwa materiału o typowych właściwościach (szacunek); kwasy mają
+  stałe właściwości z jednego pomiaru. Szczegóły w rozdziale „Gazy, próżnia i ciecze”.
 - **Mikrofony:** para AB mikrofonów dookólnych. Gdy mikrofon stoi bardzo blisko ściany, późny pogłos w tym miejscu
   jest mniej dokładny (program to zgłasza).
 - **Długość pogłosu:** odpowiedź impulsowa ma najwyżej 15 s (dłuższy ogon jest łagodnie wygaszany w ostatniej sekundzie).

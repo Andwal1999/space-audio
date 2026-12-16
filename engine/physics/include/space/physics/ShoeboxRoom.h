@@ -30,6 +30,52 @@ struct SurfaceMaterial {
     bool angleDependent = false;
 
     /**
+     * Liquid in the room (MediumType::Liquid): the wall is an elastic half-space (density ratio
+     * m = rho_wall / rho_liquid, longitudinal and shear wave speeds relative to the liquid's speed of
+     * sound). Plane-wave reflection at a liquid-solid interface (Brekhovskikh & Godin, "Acoustics of
+     * Layered Media I", ch. 4):
+     *   R = (Z_L cos^2 2t_s + Z_S sin^2 2t_s - Z) / (Z_L cos^2 2t_s + Z_S sin^2 2t_s + Z),
+     *   Z = 1/cos t, Z_L = m nL / cos t_L, Z_S = m nS / cos t_S (normalised by rho c of the liquid),
+     *   sin t_L = nL sin t, sin t_S = nS sin t (complex cosines beyond the critical angles).
+     * alpha(u) = 1 - |R|^2: energy transmitted into the wall (as longitudinal and shear waves) is lost.
+     * Beyond both critical angles the reflection is total. nS = 0 gives a fluid (e.g. the gas above
+     * a free surface). When enabled it replaces angleModel; 'absorption' holds its Paris average.
+     */
+    struct HalfSpace {
+        bool enabled = false;
+        double densityRatio = 1.0;   ///< m
+        double longitudinalRatio = 1.0; ///< nL = c_L / c
+        double shearRatio = 0.0;     ///< nS = c_S / c (0 = fluid)
+    } halfSpace;
+    /** Sign of the reflected pressure: -1 for a pressure-release surface (free surface of a liquid). */
+    double reflectionSign = 1.0;
+
+    static double halfSpaceAbsorption(const HalfSpace& h, double u) {
+        using cd = std::complex<double>;
+        if (u <= 0.0) return 0.0;
+        u = std::min(u, 1.0);
+        const double s2 = 1.0 - u * u; // sin^2 of the angle of incidence
+        auto cosOf = [&](double n) { // cos of the refracted angle; branch with Im >= 0 (evanescent)
+            const double a = 1.0 - n * n * s2;
+            return a >= 0.0 ? cd(std::sqrt(a), 0.0) : cd(0.0, std::sqrt(-a));
+        };
+        const cd cosL = cosOf(h.longitudinalRatio);
+        const cd zL = cd(h.densityRatio * h.longitudinalRatio, 0.0) / (std::abs(cosL) < 1e-12 ? cd(1e-12, 0.0) : cosL);
+        cd zWall = zL;
+        if (h.shearRatio > 0.0) {
+            const cd cosS = cosOf(h.shearRatio);
+            const cd zS = cd(h.densityRatio * h.shearRatio, 0.0) / (std::abs(cosS) < 1e-12 ? cd(1e-12, 0.0) : cosS);
+            const double sinS2 = h.shearRatio * h.shearRatio * s2; // sin^2 t_S (real)
+            const double cos2S = 1.0 - 2.0 * sinS2;                  // cos 2 t_S
+            const cd sin2S2 = 4.0 * sinS2 * (cosS * cosS);           // sin^2 2 t_S
+            zWall = zL * (cos2S * cos2S) + zS * sin2S2;
+        }
+        const cd z = cd(1.0 / u, 0.0);
+        const cd r = (zWall - z) / (zWall + z);
+        return std::clamp(1.0 - std::norm(r), 0.0, 1.0);
+    }
+
+    /**
      * CREATIVE mode only (engine/acoustics/Creative.h): alpha -> 1 - (1 - min(1, scale_b alpha))^exponent,
      * applied to angle-dependent values too. 'absorption' already holds the transformed band values.
      * Neutral (scale 1, exponent 1) in PHYSICAL mode.
@@ -46,6 +92,7 @@ struct SurfaceMaterial {
 
     /** Absorption in band b for a plane wave arriving with cos(theta) = u (0 = grazing, 1 = normal). */
     double absorptionAt(std::size_t b, double u) const {
+        if (halfSpace.enabled) return creativeAlpha(b, halfSpaceAbsorption(halfSpace, u));
         if (!angleDependent) return absorption[b];
         const auto& m = angleModel[b];
         if (m.zeta.empty() || u <= 0.0) return m.zeta.empty() ? absorption[b] : 0.0;

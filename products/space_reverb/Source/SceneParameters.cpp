@@ -96,7 +96,68 @@ const juce::StringArray& admixtureNames() {
     return names;
 }
 
+namespace {
+// Same order as space::Liquid (after index 0 = none). Polish names with their group.
+const char* const kLiquidNamesPl[] = {
+    "Woda: słodka", "Woda: morska", "Woda: ciężka (D₂O)",
+    "Gaz skroplony: azot", "Gaz skroplony: tlen", "Gaz skroplony: argon", "Gaz skroplony: hel",
+    "Gaz skroplony: wodór", "Gaz skroplony: LNG (metan)", "Gaz skroplony: LPG (propan)",
+    "Gaz skroplony: dwutlenek węgla (CO₂)", "Gaz skroplony: amoniak",
+    "Kwas: siarkowy 85 %", "Kwas: octowy lodowaty",
+};
+static_assert(sizeof(kLiquidNamesPl) / sizeof(kLiquidNamesPl[0]) == space::kNumLiquids);
+} // namespace
+
+const juce::StringArray& liquidKeys() {
+    static const juce::StringArray keys = [] {
+        juce::StringArray a;
+        a.add("none");
+        for (int i = 0; i < space::kNumLiquids; ++i) a.add(juce::String(space::liquid::id(static_cast<space::Liquid>(i))));
+        return a;
+    }();
+    return keys;
+}
+
+const juce::StringArray& liquidNames() {
+    static const juce::StringArray names = [] {
+        juce::StringArray a;
+        a.add(pl("Brak (gaz wybrany wyżej)"));
+        for (const char* n : kLiquidNamesPl) a.add(pl(n));
+        return a;
+    }();
+    return names;
+}
+
+std::optional<space::Liquid> selectedLiquid(const juce::AudioProcessorValueTreeState& s) {
+    const int i = juce::jlimit(0, space::kNumLiquids, juce::roundToInt(rawValue(s, pid::liquid)));
+    if (i == 0) return std::nullopt;
+    return static_cast<space::Liquid>(i - 1);
+}
+
+double liquidTemperatureC(space::Liquid l, double percent) {
+    const auto& inf = space::liquid::info(l);
+    const double x = juce::jlimit(0.0, 100.0, percent) / 100.0;
+    if (x <= 0.5) return inf.minTemperatureC + (inf.typicalTemperatureC - inf.minTemperatureC) * (x / 0.5);
+    return inf.typicalTemperatureC + (inf.maxTemperatureC - inf.typicalTemperatureC) * ((x - 0.5) / 0.5);
+}
+
+bool mediumUsesParameter(const juce::AudioProcessorValueTreeState& s, const juce::String& id) {
+    const auto lq = selectedLiquid(s);
+    if (id == pid::admixture || id == pid::admixtureFraction || id == pid::temperature || id == pid::humidity) return !lq;
+    if (id == pid::liquidTemperature || id == pid::freeSurface) return lq.has_value();
+    if (id == pid::salinity) return lq == space::Liquid::SeaWater;
+    return true;
+}
+
 space::MediumState buildMedium(const juce::AudioProcessorValueTreeState& s) {
+    if (const auto lq = selectedLiquid(s)) {
+        space::MediumState st = space::MediumState::ofLiquid(*lq);
+        st.temperatureC = liquidTemperatureC(*lq, rawValue(s, pid::liquidTemperature));
+        st.pressurePa = rawValue(s, pid::pressure) * 1000.0;
+        st.salinityPsu = rawValue(s, pid::salinity);
+        st.freeSurface = rawValue(s, pid::freeSurface) > 0.5f;
+        return st;
+    }
     space::MediumState st;
     const auto& main = kMediumChoices[juce::jlimit(0, kNumMediumChoices - 1, juce::roundToInt(rawValue(s, pid::medium)))];
     const int adm = juce::roundToInt(rawValue(s, pid::admixture)); // 0 = none, k = k-th non-vacuum choice
@@ -141,6 +202,13 @@ juce::String mediumNotePl(const std::string& key) {
         {"air.humidity_range", "Wilgotność poza zakresem normy ISO 9613-1 (10..100 %): pochłanianie powietrza ekstrapolowane."},
         {"air.pressure_range", "Ciśnienie poza zakresem 50..200 kPa: pochłanianie powietrza ekstrapolowane."},
         {"air.band_16k", "Pasmo 16 kHz leży powyżej granicy 10 kHz normy ISO 9613-1: tłumienie ekstrapolowane."},
+        {"liquid.temperature_clamped", "Temperatura poza zakresem, w którym ta ciecz jest modelowana: użyto najbliższej granicy zakresu."},
+        {"liquid.pressure_raised", "Ciśnienie niższe od ciśnienia wrzenia (ciecz by wrzała): obliczenia dla zamkniętego zbiornika pod ciśnieniem pary nasyconej."},
+        {"liquid.helium", "Ciekły hel I (powyżej 2,17 K). Nadciekły hel II i jego „drugi dźwięk” nie są modelowane."},
+        {"liquid.fixed_data", "Kwas: jeden opublikowany pomiar w temperaturze pokojowej; zależność od temperatury i ciśnienia nie jest modelowana (szacunek)."},
+        {"liquid.seawater", "Woda morska: prędkość dźwięku i gęstość wg UNESCO 1983, pochłanianie wg Francois-Garrison (zasolenie, pH 8)."},
+        {"liquid.walls", "Ciecz: ściany odbijają zgodnie z impedancją materiału ściany (gęstość, prędkości fal) względem cieczy; tabele pochłaniania zmierzone w powietrzu nie są używane."},
+        {"liquid.free_surface", "Sufit jest lustrem cieczy (powierzchnią swobodną): odbicie prawie całkowite, z odwróconą fazą."},
     };
     for (const auto& [k, t] : kNotes)
         if (key == k) return juce::String::fromUTF8(t);
@@ -150,6 +218,13 @@ juce::String mediumNotePl(const std::string& key) {
 juce::String mediumSummaryPl(const space::MediumProperties& m) {
     if (!m.propagates) return juce::String::fromUTF8("Brak propagacji dźwięku");
     juce::String s;
+    if (m.liquid) {
+        s << "c = " << juce::String(m.speedOfSound.value, 1) << " m/s"
+          << juce::String::fromUTF8(", ρ = ") << juce::String(m.density.value, 1) << juce::String::fromUTF8(" kg/m³")
+          << juce::String::fromUTF8(", T = ") << juce::String(m.temperatureC, 1) << juce::String::fromUTF8(" °C")
+          << ", p = " << juce::String(m.pressurePa / 1000.0, 1) << " kPa";
+        return s;
+    }
     s << "c = " << juce::String(m.speedOfSound.value, 1) << " m/s"
       << juce::String::fromUTF8(", ρ = ") << juce::String(m.density.value, 3) << juce::String::fromUTF8(" kg/m³")
       << juce::String::fromUTF8(", tłumienie 1 kHz: ") << juce::String(m.attenuationDbPerMAt(1000.0) * 1000.0, 1)
@@ -249,6 +324,7 @@ const juce::StringArray& sceneParameterIds() {
                                        pid::wallLeft, pid::wallRight, pid::floorMat, pid::ceiling,
                                        pid::customThickness, pid::customFlow, pid::customGap,
                                        pid::medium, pid::admixture, pid::admixtureFraction, pid::temperature, pid::humidity, pid::pressure,
+                                       pid::liquid, pid::liquidTemperature, pid::salinity, pid::freeSurface,
                                        pid::srcX, pid::srcY, pid::srcZ, pid::lisX, pid::lisY, pid::lisZ,
                                        pid::spacing, pid::quality, pid::mode,
                                        pid::crRoomScale, pid::crDecay, pid::crAbsorption, pid::crTilt, pid::crDensity,
@@ -341,6 +417,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
         medium->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::pressure, 1}, pl("Ciśnienie"), pr, 101.3f,
             AudioParameterFloatAttributes().withLabel("kPa")));
     }
+    // Liquids. New parameters only: every existing parameter, preset and automation keeps its meaning.
+    medium->addChild(std::make_unique<AudioParameterChoice>(ParameterID{pid::liquid, 1}, pl("Ciecz"), liquidNames(), 0));
+    medium->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::liquidTemperature, 1}, pl("Temperatura cieczy"),
+        NormalisableRange<float>(0.0f, 100.0f, 0.1f), 50.0f, AudioParameterFloatAttributes().withLabel(pl("% zakresu"))));
+    medium->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::salinity, 1}, pl("Zasolenie"),
+        NormalisableRange<float>(0.0f, 42.0f, 0.1f), 35.0f, AudioParameterFloatAttributes().withLabel("PSU")));
+    medium->addChild(std::make_unique<AudioParameterBool>(ParameterID{pid::freeSurface, 1}, pl("Lustro cieczy u góry"), false));
 
     auto src = std::make_unique<AudioProcessorParameterGroup>("source", i18n::tr("tab.source"), "|");
     src->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::srcX, 1}, i18n::tr(pid::srcX), NormalisableRange<float>(0.05f, 0.95f, 0.001f), 0.25f, frac));
