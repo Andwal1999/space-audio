@@ -54,6 +54,7 @@ struct Search {
             for (int j = 0; j < k; ++j) {
                 const auto& s = (*surfaces)[static_cast<std::size_t>(mesh->faces[static_cast<std::size_t>(chain[static_cast<std::size_t>(j)])].slot)];
                 g *= std::sqrt(std::max(0.0, (1.0 - s.absorptionAt(b, cosines[static_cast<std::size_t>(j)])) * (1.0 - s.scattering[b])));
+                if (s.reflectionSign < 0.0) g = -g; // pressure release (free surface of a liquid)
             }
             a.amplitude[b] = g;
         }

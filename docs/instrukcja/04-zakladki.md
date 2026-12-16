@@ -78,9 +78,14 @@ zjawisko fizyczne, a nie błąd.
 | Temperatura | −50…100 °C (20 °C) | P | Zmienia prędkość dźwięku i pochłanianie w gazie. |
 | Wilgotność | 0–100 % (50 %) | Z | Para wodna w gazie. W powietrzu zmienia wysokie tony, w CO₂ działa bardzo mocno. |
 | Ciśnienie | 1–1000 kPa (101,3 kPa) | Z | Niższe ciśnienie: mniejsza gęstość, mocniejsze tłumienie góry pasma. Prędkość dźwięku prawie się nie zmienia. |
+| Ciecz | Brak, 3 rodzaje wody, 9 gazów skroplonych, 2 kwasy (Brak) | P | Wypełnia salę cieczą zamiast gazu. Gdy wybrana jest ciecz, ustawienia gazu (domieszka, temperatura gazu, wilgotność) są ukryte. |
+| Temperatura cieczy | 0–100 % zakresu cieczy (50 % = typowa) | P | 0 % = punkt topnienia, 50 % = temperatura typowa (pokojowa albo wrzenie przy 1 atm), 100 % = górna granica. Obok widać °C. |
+| Zasolenie | 0–42 PSU (35) | P | Tylko woda morska. Ocean ≈ 35, Bałtyk ≈ 7. |
+| Lustro cieczy u góry | wył./wł. (wył.) | P | Sufit staje się powierzchnią cieczy (nad nią gaz), jak w basenie lub zbiorniku. |
 
 Pod ustawieniami silnik wypisuje obliczone wielkości: prędkość dźwięku c, gęstość ρ, impedancję Z, wykładnik γ
-(w trybie ZAAWANSOWANY także pochłanianie w gazie przy 1, 4 i 16 kHz). Więcej w rozdziale „Gazy i próżnia”.
+(w trybie ZAAWANSOWANY także pochłanianie w gazie przy 1, 4 i 16 kHz). Dla cieczy wypisuje też temperaturę i ciśnienie
+naprawdę użyte w obliczeniach. Więcej w rozdziale „Gazy, próżnia i ciecze”.
 
 ## ŹRÓDŁO i SŁUCHACZ
 

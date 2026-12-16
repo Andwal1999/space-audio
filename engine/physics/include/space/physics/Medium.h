@@ -2,6 +2,7 @@
 #include "space/core/Bands.h"
 #include "space/core/Confidence.h"
 #include "space/physics/Gas.h"
+#include "space/physics/Liquid.h"
 #include <string>
 #include <vector>
 
@@ -12,8 +13,11 @@ namespace space {
  *  - Air: standard air; absorption from ISO 9613-1 (the only gas with a published standard).
  *  - Vacuum: exact special case, no acoustic propagation at all.
  *  - Mixture: any pure gas or mixture of gases (composition below), physical model of docs/medium-model.md.
+ *  - Liquid: the room is filled with a liquid (MediumState::liquid): water, a liquefied gas or an acid.
+ *    Walls then reflect according to the impedance of the wall material against the liquid
+ *    (materials::resolve), see docs/medium-model.md, section "Liquids".
  */
-enum class MediumType { Air, Vacuum, Mixture };
+enum class MediumType { Air, Vacuum, Mixture, Liquid };
 
 /** One component of a gas mixture, mole (= volume) fraction. Gas::Air may be used as a component. */
 struct GasFraction {
@@ -31,8 +35,21 @@ struct MediumState {
     /** Relative humidity of the gas: water vapour is added to every gas (0 % = perfectly dry gas). */
     double relativeHumidityPercent = 50.0;
 
+    /** MediumType::Liquid: which liquid. temperatureC and pressurePa apply to it too (humidity does not). */
+    Liquid liquid = Liquid::Water;
+    /** Sea water only: practical salinity (PSU, ~g/kg), 0..42, and pH (boric-acid absorption), 7.7..8.3 typical. */
+    double salinityPsu = 35.0;
+    double pH = 8.0;
+    /**
+     * Liquids only: the ceiling is the free surface of the liquid (gas above it) instead of the ceiling
+     * material: a pressure-release boundary that reflects almost all energy with inverted phase.
+     */
+    bool freeSurface = false;
+
     /** Convenience: a single pure gas (Gas::Air gives the ISO air model). */
     static MediumState pure(Gas g);
+    /** Convenience: a liquid at its typical temperature (room temperature or normal boiling point), 1 atm. */
+    static MediumState ofLiquid(Liquid l);
 };
 
 /** A value together with how much it can be trusted. */
@@ -58,6 +75,11 @@ struct MediumNote {
 /** Everything the acoustic simulation needs to know about the medium. */
 struct MediumProperties {
     bool propagates = true;           ///< false in vacuum: no acoustic propagation at all
+    bool liquid = false;              ///< MediumType::Liquid (walls reflect by impedance, see materials::resolve)
+    Liquid liquidKind = Liquid::Water;
+    bool freeSurface = false;         ///< liquid with a free surface at the ceiling (pressure release)
+    double temperatureC = 20.0;       ///< temperature actually used (liquids: clamped to the liquid range)
+    double pressurePa = 101325.0;     ///< pressure actually used (liquids: at least the vapour pressure)
     Quantity speedOfSound;            ///< m/s (low-frequency, equilibrium value)
     Quantity density;                 ///< kg/m^3
     Quantity characteristicImpedance; ///< rho*c, Pa s/m (rayl)

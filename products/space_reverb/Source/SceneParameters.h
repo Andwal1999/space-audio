@@ -31,6 +31,12 @@ inline constexpr const char* admixtureFraction = "admixture_fraction";
 inline constexpr const char* temperature = "temperature";
 inline constexpr const char* humidity = "humidity";
 inline constexpr const char* pressure = "pressure";
+// Liquids (WATER, LIQUEFIED GASES, ACIDS). liquid = 0 keeps the gas of "medium"; otherwise the room is
+// filled with the liquid and the gas-only controls (admixture, humidity, gas temperature) do not apply.
+inline constexpr const char* liquid = "liquid";                       ///< 0 = none (gas), then liquidKeys() order
+inline constexpr const char* liquidTemperature = "liquid_temperature"; ///< % of the liquid range, 50 = typical
+inline constexpr const char* salinity = "salinity";                   ///< PSU (g/kg), sea water only
+inline constexpr const char* freeSurface = "free_surface";            ///< bool, ceiling = free surface of the liquid
 inline constexpr const char* srcX = "source_x";
 inline constexpr const char* srcY = "source_y";
 inline constexpr const char* srcZ = "source_z";
@@ -99,6 +105,20 @@ std::array<std::optional<space::materials::MaterialDefinition>, 6> buildMaterial
 
 /** Build the scene from the current parameter values (thread-safe: reads atomics only). */
 space::SceneDesc buildScene(const juce::AudioProcessorValueTreeState& state, double sampleRate, bool draft);
+
+/** Stable keys of the liquid choices: none, then space::liquid ids (water, sea_water, ...). */
+const juce::StringArray& liquidKeys();
+/** Polish display names of the liquid choices (index 0 = none), with their group (Woda / Gaz skroplony / Kwas). */
+const juce::StringArray& liquidNames();
+/** Liquid selected by the parameters, or nullopt for a gas / vacuum. */
+std::optional<space::Liquid> selectedLiquid(const juce::AudioProcessorValueTreeState& state);
+/**
+ * Liquid temperature in C from the liquid_temperature share: 0 % = lowest temperature of the liquid range,
+ * 50 % = typical temperature (room temperature or normal boiling point), 100 % = highest.
+ */
+double liquidTemperatureC(space::Liquid l, double percent);
+/** True when a MEDIUM control applies to the current medium (gas-only controls are hidden for liquids and vice versa). */
+bool mediumUsesParameter(const juce::AudioProcessorValueTreeState& state, const juce::String& id);
 
 /** Polish display names of the "Medium" choices; index 0 = air, 1 = vacuum, then pure gases. */
 const juce::StringArray& mediumNames();

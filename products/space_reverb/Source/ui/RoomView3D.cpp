@@ -32,7 +32,7 @@ Vec3 corner(const Vec3& s, int i) { return {(i & 1) ? s.x : 0.0, (i & 2) ? s.y :
 
 bool RoomView3D::Live::operator==(const Live& o) const {
     return near(size, o.size, 1e-6) && near(src, o.src, 1e-6) && near(lis, o.lis, 1e-6) && near(micL, o.micL, 1e-6) &&
-           near(micR, o.micR, 1e-6) && vacuum == o.vacuum && shape == o.shape && mesh == o.mesh;
+           near(micR, o.micR, 1e-6) && vacuum == o.vacuum && liquidGroup == o.liquidGroup && shape == o.shape && mesh == o.mesh;
 }
 
 bool RoomView3D::Camera::project(const Vec3& p, juce::Point<float>& out, float* depth) const {
@@ -70,6 +70,17 @@ RoomView3D::RoomView3D(SpaceReverbProcessor& p) : processor(p) {
 
 RoomView3D::~RoomView3D() { endGesture(); }
 
+namespace {
+/** Surfaces of a room filled with a liquid are drawn tinted: water blue, liquefied gases icy cyan, acids yellow-green. */
+juce::Colour liquidTint(juce::Colour base, int group) {
+    if (group < 0) return base;
+    const juce::Colour tint = group == static_cast<int>(space::LiquidGroup::Water) ? juce::Colour(0xff1f5f9e)
+                            : group == static_cast<int>(space::LiquidGroup::LiquefiedGas) ? juce::Colour(0xff3f8fa0)
+                                                                                           : juce::Colour(0xff7f8f2a);
+    return base.interpolatedWith(tint, 0.45f);
+}
+} // namespace
+
 RoomView3D::Live RoomView3D::readLive() const {
     auto v = [&](const char* id) { return static_cast<double>(processor.state.getRawParameterValue(id)->load()); };
     Live l;
@@ -83,7 +94,9 @@ RoomView3D::Live RoomView3D::readLive() const {
     l.lis = pos.listener;
     l.micL = pos.micL;
     l.micR = pos.micR;
-    l.vacuum = juce::roundToInt(v(pid::medium)) == 1;
+    const auto lq = selectedLiquid(processor.state);
+    l.vacuum = !lq && juce::roundToInt(v(pid::medium)) == 1;
+    l.liquidGroup = lq ? static_cast<int>(space::liquid::info(*lq).group) : -1;
     return l;
 }
 
@@ -179,7 +192,7 @@ void RoomView3D::drawMesh(juce::Graphics& g, const Camera& c, const Live& l) con
         const auto slot = static_cast<std::size_t>(t.slot);
         const float shade = 0.75f + 0.25f * static_cast<float>(std::abs(t.normal.dot(light)));
         auto fill = l.vacuum ? juce::Colour(0xff1a1c22)
-                             : juce::Colour(0xff1e2633).interpolatedWith(juce::Colour(0xff3c4a5e), reflect[slot]);
+                             : liquidTint(juce::Colour(0xff1e2633).interpolatedWith(juce::Colour(0xff3c4a5e), reflect[slot]), l.liquidGroup);
         fill = fill.withMultipliedBrightness(shade);
         g.setColour(fill.withAlpha(t.slot == 4 ? 0.95f : 0.8f));
         g.fillPath(path);
@@ -236,7 +249,8 @@ void RoomView3D::drawRoom(juce::Graphics& g, const Camera& c, const Live& l) con
             reflect = static_cast<float>(1.0 - a / static_cast<double>(m.absorption.size()));
             matName = i18n::trName(juce::String::fromUTF8(m.name.c_str()));
         }
-        auto fill = l.vacuum ? juce::Colour(0xff1a1c22) : juce::Colour(0xff1e2633).interpolatedWith(juce::Colour(0xff3c4a5e), reflect);
+        auto fill = l.vacuum ? juce::Colour(0xff1a1c22)
+                             : liquidTint(juce::Colour(0xff1e2633).interpolatedWith(juce::Colour(0xff3c4a5e), reflect), l.liquidGroup);
         g.setColour(fill.withAlpha(f == 4 ? 0.95f : 0.75f));
         g.fillPath(path);
 

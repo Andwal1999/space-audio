@@ -6,12 +6,15 @@ kreatywne. Presety **nie zmieniają** Dry, Wet ani jakości symulacji: to ustawi
 
 ## Biblioteka wbudowana
 
-Plik `data/presets/builtin.json` (wkompilowany we wtyczkę). 25 presetów:
+Plik `data/presets/builtin.json` (wkompilowany we wtyczkę). 36 presetów:
 
 - **Pomieszczenia**: Małe studio, Kabina wokalna, Salon, Studio nagrań, Sala koncertowa, Katedra, Kamienna komora,
   Hala przemysłowa, Duża aula, Drewniany pokój, Tunel, Próżnia. Katedra, Sala koncertowa, Hala przemysłowa i Tunel używają kształtów sal z etapu 6, reszta to prostopadłościany.
 - **Eksperymentalne gazy**: Kamienna komora z helem, Sala koncertowa w ksenonie, Studio w wodorze, Heliox 80/20,
   Piwnica z suchym CO₂, Rozrzedzone powietrze (10 kPa), Sprężone powietrze (1 MPa).
+- **Ciecze**: Basen pod wodą, Stalowy zbiornik z wodą, Podwodna grota morska, Bałtycki basen portowy, Ciężka woda
+  w betonie, Zbiornik z ciekłym azotem, Komora ciekłego argonu, Zbiornik LNG, LPG w murowanym zbiorniku, Kadź z
+  kwasem siarkowym, Szklany zbiornik z kwasem octowym.
 - **Kreatywne** (tryb KREATYWNY): Przestrzeń nieskończona, Zamrożona katedra, Rozciągnięty drewniany pokój,
   Gigantyczna kamienna komora, Lustrzana sala, Ciemne ściany.
 
