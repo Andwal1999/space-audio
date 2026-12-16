@@ -3,6 +3,7 @@
 #include "space/acoustics/LateSynthesis.h"
 #include "space/core/Constants.h"
 #include "space/materials/Resolve.h"
+#include "space/materials/MaterialModels.h"
 #include "space/geometry/RoomShape.h"
 #include <algorithm>
 #include <chrono>
@@ -28,10 +29,12 @@ double axialDecayBoundT60(const ShoeboxRoom& room, const MediumProperties& mediu
     return worst;
 }
 
-double energyBeyondEnd(const EnergyHistogram& h, std::size_t band) {
-    // Decay rate from the last 40 % of the histogram (groups of 5 %, regression of log energy on
-    // time); the energy still to come after the end is then the integral of that exponential.
+namespace {
+// Decay rate of the end of the histogram: regression of log energy on time over the last 40 % (groups of
+// 5 %). Returns the slope (1/s, energy, < 0) and the fitted log power at the end, or slope 0 if unknown.
+std::pair<double, double> tailFit(const EnergyHistogram& h, std::size_t band) {
     const std::size_t n = h.bins.size();
+    if (n == 0) return {0.0, 0.0};
     const std::size_t group = std::max<std::size_t>(1, n / 20);
     std::vector<std::pair<double, double>> pts; // (group centre time, ln(energy per second))
     for (std::size_t g0 = n - std::min(n, 8 * group); g0 + group <= n; g0 += group) {
@@ -40,17 +43,33 @@ double energyBeyondEnd(const EnergyHistogram& h, std::size_t band) {
         if (e > 0.0) pts.push_back({(static_cast<double>(g0) + 0.5 * static_cast<double>(group)) * h.binWidthS,
                                     std::log(e / (static_cast<double>(group) * h.binWidthS))});
     }
-    if (pts.size() < 3) return 0.0;
+    if (pts.size() < 3) return {0.0, 0.0};
     double st = 0, sy = 0, stt = 0, sty = 0;
     for (const auto& [t, y] : pts) { st += t; sy += y; stt += t * t; sty += t * y; }
     const double m = static_cast<double>(pts.size());
     const double den = m * stt - st * st;
-    if (den <= 0.0) return 0.0;
+    if (den <= 0.0) return {0.0, 0.0};
     const double slope = (m * sty - st * sy) / den; // 1/s, energy
-    if (!(slope < 0.0)) return 0.0; // no measurable decay (noise of few detections): unknown
+    if (!(slope < 0.0)) return {0.0, 0.0}; // no measurable decay (noise of few detections): unknown
     const double tEnd = static_cast<double>(n) * h.binWidthS;
-    const double powerAtEnd = std::exp((sy - slope * st) / m + slope * tEnd);
-    return powerAtEnd / -slope;
+    return {slope, (sy - slope * st) / m + slope * tEnd};
+}
+} // namespace
+
+double energyBeyondEnd(const EnergyHistogram& h, std::size_t band) {
+    // The energy still to come after the end is the integral of the fitted exponential.
+    const auto [slope, logPowerAtEnd] = tailFit(h, band);
+    if (!(slope < 0.0)) return 0.0;
+    return std::exp(logPowerAtEnd) / -slope;
+}
+
+double tailDecayT60(const EnergyHistogram& h) {
+    double worst = 0.0;
+    for (std::size_t b = 0; b < kNumBands; ++b) {
+        const double slope = tailFit(h, b).first;
+        if (slope < 0.0) worst = std::max(worst, 6.0 * std::log(10.0) / -slope);
+    }
+    return worst;
 }
 
 double decayTimeToLevel(const EnergyHistogram& h, double levelDb) {
@@ -89,6 +108,23 @@ ShoeboxRoom resolveRoom(const SceneDesc& scene, const MediumProperties& medium, 
         if (notes)
             for (const auto& n : info.notes)
                 if (std::find(notes->begin(), notes->end(), n) == notes->end()) notes->push_back(n);
+    }
+    if (medium.liquid && medium.freeSurface && medium.propagates) {
+        // Free surface of the liquid at the ceiling: liquid against the gas above it (air, 20 C, 1 atm:
+        // rho c ~ 413 rayl, 3600x below water). A fluid half-space with this tiny impedance reflects
+        // almost everything, with the pressure inverted (pressure-release boundary).
+        SurfaceMaterial& top = room.surfaces[5];
+        top = SurfaceMaterial{};
+        top.name = "free_surface";
+        top.halfSpace.enabled = true;
+        top.angleDependent = true;
+        top.halfSpace.densityRatio = 1.204 / medium.density.value;
+        top.halfSpace.longitudinalRatio = 343.2 / medium.speedOfSound.value;
+        top.halfSpace.shearRatio = 0.0;
+        top.reflectionSign = -1.0;
+        top.scattering = filledBands(0.05); // a calm surface: edge diffraction only (same floor as smooth walls)
+        const double a = materials::model::parisAverage([&](double u) { return SurfaceMaterial::halfSpaceAbsorption(top.halfSpace, u); });
+        top.absorption = filledBands(a);
     }
     return room;
 }
@@ -177,9 +213,29 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
             res.warnings.push_back("Receiver '" + r.name + "' is closer to a wall than the detector radius; late energy near it is less accurate.");
 
     std::vector<std::vector<Arrival>> curvedEchoes;
-    auto histograms = mesh ? traceRaysMesh(scene, *mesh, res.medium, traceLength, radius, sim.imageSourceOrder, &res.rayStats,
-                                                 &curvedEchoes)
-                                 : traceRays(scene, res.medium, traceLength, radius, sim.imageSourceOrder, &res.rayStats);
+    auto trace = [&](double len) {
+        curvedEchoes.clear();
+        res.rayStats = {};
+        return mesh ? traceRaysMesh(scene, *mesh, res.medium, len, radius, sim.imageSourceOrder, &res.rayStats, &curvedEchoes)
+                    : traceRays(scene, res.medium, len, radius, sim.imageSourceOrder, &res.rayStats);
+    };
+    auto histograms = trace(traceLength);
+    if (automaticLength && !frozen) {
+        // The diffuse-field bounds above can be far too short when the walls absorb strongly at some angles
+        // and hardly at others (e.g. a liquid against walls with total reflection beyond the critical angle):
+        // energy travelling at those angles decays much more slowly. If the traced histogram has not decayed
+        // by 60 dB, trace again for the decay time measured at its end (at most twice, up to the 15 s limit).
+        for (int pass = 0; pass < 2 && traceLength < kMaxIrLengthS; ++pass) {
+            bool reached = true;
+            for (const auto& h : histograms) reached = reached && decayTimeToLevel(h, -60.0) >= 0.0;
+            if (reached) break;
+            double t60 = 0.0;
+            for (const auto& h : histograms) t60 = std::max(t60, tailDecayT60(h));
+            const double longer = t60 > 0.0 ? 1.2 * t60 + 0.1 : 2.0 * traceLength;
+            traceLength = std::clamp(longer, 1.5 * traceLength, kMaxIrLengthS);
+            histograms = trace(traceLength);
+        }
+    }
     if (res.rayStats.lostRays > sim.rayCount / 1000)
         res.warnings.push_back("Some rays left the room mesh through numerical gaps; the late energy may be slightly low.");
 

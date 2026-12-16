@@ -142,8 +142,11 @@ void traceChunk(const Context& ctx, int chunkIndex, ChunkResult& res) {
             const auto& surf = ctx.room->surfaces[wall];
             const bool angular = surf.angleDependent;
             const double u = std::abs(dir[wall / 2]); // cos of the angle of incidence
+            // Liquid walls: the half-space absorption does not depend on the band; evaluate it once per hit.
+            const double hs = surf.halfSpace.enabled ? SurfaceMaterial::halfSpaceAbsorption(surf.halfSpace, u) : 0.0;
             for (std::size_t b : ctx.bands) {
-                const double keep = angular ? 1.0 - surf.absorptionAt(b, u) : ctx.keep[wall][b];
+                const double keep = surf.halfSpace.enabled ? 1.0 - surf.creativeAlpha(b, hs)
+                                  : angular ? 1.0 - surf.absorptionAt(b, u) : ctx.keep[wall][b];
                 e[b] *= std::exp(-ctx.energyAtten[b] * tHit) * keep;
                 emax = std::max(emax, e[b]);
             }
@@ -246,8 +249,10 @@ void traceChunkMesh(const Context& ctx, int chunkIndex, ChunkResult& res) {
             const auto& surf = ctx.room->surfaces[static_cast<std::size_t>(slot)];
             const double u = std::abs(dir.dot(ns));
             double emax = 0.0;
+            const double hs = surf.halfSpace.enabled ? SurfaceMaterial::halfSpaceAbsorption(surf.halfSpace, u) : 0.0;
             for (std::size_t b : ctx.bands) {
-                const double keep = surf.angleDependent ? 1.0 - surf.absorptionAt(b, u) : ctx.keep[slot][b];
+                const double keep = surf.halfSpace.enabled ? 1.0 - surf.creativeAlpha(b, hs)
+                                  : surf.angleDependent ? 1.0 - surf.absorptionAt(b, u) : ctx.keep[slot][b];
                 e[b] *= std::exp(-ctx.energyAtten[b] * tHit) * keep;
                 emax = std::max(emax, e[b]);
             }

@@ -46,6 +46,7 @@ private:
     struct Live {   // current parameter values in metres
         space::Vec3 size, src, lis, micL, micR;
         bool vacuum = false;
+        int liquidGroup = -1; ///< -1 = gas; else space::LiquidGroup (the room is drawn tinted with the liquid's colour)
         int shape = 0;
         std::shared_ptr<const space::geometry::RoomMesh> mesh; ///< null = rectangular box
         bool operator==(const Live& o) const;

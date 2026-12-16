@@ -92,7 +92,8 @@ ControlPanel::ControlPanel(SpaceReverbProcessor& p) : processor(p) {
                            {pid::wallRight, true}, {pid::floorMat, false}, {pid::ceiling, false},
                            {pid::customThickness, true}, {pid::customFlow, true}, {pid::customGap, true}}, "help.materials.note"},
         {"tab.medium", {{pid::medium, false}, {pid::admixture, true}, {pid::admixtureFraction, true}, {pid::temperature, false},
-                        {pid::humidity, true}, {pid::pressure, true}}, "help.medium.note"},
+                        {pid::humidity, true}, {pid::liquid, false}, {pid::liquidTemperature, false}, {pid::salinity, false},
+                        {pid::freeSurface, false}, {pid::pressure, true}}, "help.medium.note"},
         {"tab.source", {{pid::srcX, false}, {pid::srcY, false}, {pid::srcZ, true}}, nullptr},
         {"tab.listener", {{pid::lisX, false}, {pid::lisY, false}, {pid::lisZ, true}, {pid::spacing, true}}, nullptr},
         {"tab.mix", {{pid::wet, false}, {pid::dry, false}, {pid::quality, true}}, nullptr},
@@ -148,6 +149,8 @@ ControlPanel::ControlPanel(SpaceReverbProcessor& p) : processor(p) {
                 row->comboAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(p.state, rd.id, *row->combo);
                 // The shape decides which shape controls are shown: relayout right away.
                 if (juce::String(rd.id) == pid::shape) row->combo->onChange = [this] { layoutSection(); };
+                // The liquid decides which MEDIUM controls apply (gas or liquid ones).
+                if (juce::String(rd.id) == pid::liquid) row->combo->onChange = [this] { layoutSection(); };
                 content.addAndMakeVisible(*row->combo);
             } else {
                 auto& s = *(row->slider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight));
@@ -155,7 +158,16 @@ ControlPanel::ControlPanel(SpaceReverbProcessor& p) : processor(p) {
                 row->sliderAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.state, rd.id, s);
                 const juce::String id = rd.id;
                 const bool isPosition = id.startsWith("source_") || id.startsWith("listener_");
-                if (isPosition) {
+                if (id == pid::liquidTemperature) {
+                    // Share of the liquid's range and the resulting temperature of the selected liquid.
+                    s.textFromValueFunction = [this](double v) {
+                        juce::String t = localNumber(v, 1) + " %";
+                        if (const auto lq = selectedLiquid(processor.state))
+                            t << juce::String::fromUTF8("  ·  ") << localNumber(liquidTemperatureC(*lq, v), 1) << juce::String::fromUTF8(" °C");
+                        return t;
+                    };
+                    s.valueFromTextFunction = [](const juce::String& t) { return parseNumber(t.upToFirstOccurrenceOf("%", false, false)); };
+                } else if (isPosition) {
                     // Show the share of the room dimension and the resulting distance in metres.
                     const char* dim = id.endsWith("_x") ? pid::length : id.endsWith("_y") ? pid::width : pid::height;
                     s.textFromValueFunction = [this, dim](double v) {
@@ -175,6 +187,7 @@ ControlPanel::ControlPanel(SpaceReverbProcessor& p) : processor(p) {
                     else if (id == pid::humidity) { decimals = 0; unit = " %"; }
                     else if (id == pid::admixtureFraction) unit = " %";
                     else if (id == pid::pressure) unit = " kPa";
+                    else if (id == pid::salinity) unit = " PSU";
                     else if (id == pid::dry || id == pid::wet) unit = " dB";
                     else if (id == pid::crFreezeTime) { decimals = 0; unit = " ms"; }
                     else if (id == pid::crTilt) decimals = 2;
@@ -242,7 +255,8 @@ void ControlPanel::refresh(const VisualSnapshotPtr& s) {
     // Positions are shown in metres too, which depends on the room size: keep the text current.
     for (auto& sec : sections)
         for (auto& r : sec->rows)
-            if (r->slider && (r->id.startsWith("source_") || r->id.startsWith("listener_"))) r->slider->updateText();
+            if (r->slider && (r->id.startsWith("source_") || r->id.startsWith("listener_") || r->id == pid::liquidTemperature))
+                r->slider->updateText();
 
     // Room: volume and surface area of the simulated shape (computed from its mesh).
     {
@@ -267,6 +281,19 @@ void ControlPanel::refresh(const VisualSnapshotPtr& s) {
         const auto& m = s->medium;
         if (!m.propagates) {
             txt = tr("status.vacuum");
+        } else if (m.liquid) {
+            txt << tr("medium.liquidComputed") << "\n" << "c = " << localNumber(m.speedOfSound.value, 1) << " m/s\n"
+                << juce::String::fromUTF8("ρ = ") << localNumber(m.density.value, 1) << juce::String::fromUTF8(" kg/m³\n")
+                << "Z = " << localNumber(m.characteristicImpedance.value / 1.0e6, 3) << juce::String::fromUTF8(" MPa·s/m\n")
+                << "T = " << localNumber(m.temperatureC, 1) << juce::String::fromUTF8(" °C,  p = ")
+                << localNumber(m.pressurePa / 1000.0, 1) << " kPa";
+            if (advanced)
+                txt << "\n" << tr("medium.liquidAttenuation") << " " << localNumber(m.attenuationDbPerM[4], 6) << " / "
+                    << localNumber(m.attenuationDbPerM[6], 6) << " / " << localNumber(m.attenuationDbPerM[8], 5) << " dB/m";
+            for (std::size_t k = 0; k < m.noteKeys.size(); ++k)
+                if (m.noteKeys[k] == "liquid.pressure_raised" || m.noteKeys[k] == "liquid.temperature_clamped" ||
+                    m.noteKeys[k] == "liquid.fixed_data" || m.noteKeys[k] == "liquid.helium")
+                    txt << "\n" << mediumNotePl(m.noteKeys[k]);
         } else {
             txt << tr("medium.computed") << "\n" << "c = " << localNumber(m.speedOfSound.value, 1) << " m/s\n"
                 << juce::String::fromUTF8("ρ = ") << localNumber(m.density.value, 3) << juce::String::fromUTF8(" kg/m³\n")
@@ -279,8 +306,10 @@ void ControlPanel::refresh(const VisualSnapshotPtr& s) {
             }
         }
     }
-    if (medium.computed.getText() != txt) {
+    const auto noteText = tr(selectedLiquid(processor.state) ? "medium.liquidNote" : "help.medium.note");
+    if (medium.computed.getText() != txt || medium.note.getText() != noteText) {
         medium.computed.setText(txt);
+        medium.note.setText(noteText);
         if (current == 2) layoutSection();
     }
 }
@@ -322,7 +351,8 @@ void ControlPanel::layoutSection() {
         }
         const int indent = 9;
         for (auto& r : sec.rows) {
-            const bool show = visibleSection && (advanced || !r->advancedOnly) && shapeUsesParameter(buildShape(processor.state).kind, r->id);
+            const bool show = visibleSection && (advanced || !r->advancedOnly) && shapeUsesParameter(buildShape(processor.state).kind, r->id) &&
+                              mediumUsesParameter(processor.state, r->id);
             juce::Component* ctl = r->slider ? static_cast<juce::Component*>(r->slider.get())
                                  : r->combo ? static_cast<juce::Component*>(r->combo.get()) : r->toggle.get();
             for (auto* c : {ctl, static_cast<juce::Component*>(&r->name), static_cast<juce::Component*>(&r->help),

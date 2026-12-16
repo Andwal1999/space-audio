@@ -21,6 +21,38 @@ double fitScale(const std::function<double(double)>& h, double target) {
 }
 } // namespace
 
+ElasticWall elasticProperties(const MaterialDefinition& def) {
+    // Typical values (density kg/m^3, longitudinal and shear wave speed m/s) of the material families:
+    // steel from Evident (Olympus) "Material Sound Velocities" (steel 1020: 5890 m/s longitudinal) and
+    // Kinsler et al., "Fundamentals of Acoustics", 4th ed., appendix A10 (shear 3200 m/s); glass, concrete,
+    // stone, brick, wood (across the grain), gypsum and lime plaster: typical ranges of building materials,
+    // our estimates within those ranges. All marked as estimates in the UI.
+    struct Entry { const char* prefix; ElasticWall w; };
+    static const Entry kTable[] = {
+        {"concrete", {2300.0, 3700.0, 2200.0, false, "concrete"}},
+        {"hard_average", {2000.0, 3200.0, 1900.0, false, "masonry"}},
+        {"brick", {1800.0, 3000.0, 1750.0, false, "brick"}},
+        {"stone_limestone", {2500.0, 4300.0, 2400.0, false, "limestone"}},
+        {"stone_marble", {2700.0, 5800.0, 3200.0, false, "marble"}},
+        {"ceramic_tiles", {2300.0, 4800.0, 2800.0, false, "ceramic"}},
+        {"wood", {650.0, 1800.0, 600.0, false, "wood (across the grain)"}},
+        {"acoustic_diffuser_qrd", {650.0, 1800.0, 600.0, false, "wood (across the grain)"}},
+        {"glass", {2500.0, 5600.0, 3300.0, false, "glass"}},
+        {"plaster_lime", {1600.0, 2600.0, 1500.0, false, "lime plaster"}},
+        {"gypsum_board", {800.0, 2000.0, 1100.0, false, "gypsum board"}},
+        {"gypsum_ceiling", {800.0, 2000.0, 1100.0, false, "gypsum board"}},
+        {"metal", {7850.0, 5900.0, 3200.0, false, "steel"}},
+    };
+    for (const auto& e : kTable)
+        if (def.id.rfind(e.prefix, 0) == 0) return e.w;
+    // Everything else is porous or soft (textiles, foams, mineral wool, acoustic plaster, perforated
+    // gypsum, carpets, audience, user-defined porous absorbers): soaked with the liquid.
+    ElasticWall w;
+    w.saturatedPorous = true;
+    w.family = "porous (liquid-filled), concrete behind";
+    return w;
+}
+
 MediumState referenceMedium() {
     MediumState s;
     s.type = MediumType::Air;
@@ -55,6 +87,24 @@ SurfaceMaterial resolve(const MaterialDefinition& def, const MediumProperties& m
         // Vacuum: nothing reflects because nothing propagates. Keep the table for display only.
         out.absorption = def.absorption.kind == AbsorptionSpec::Kind::Table ? def.absorption.table : filledBands(0.0);
         inf.absorptionOrigin = def.absorption.tableOrigin;
+        if (info) *info = inf;
+        return out;
+    }
+
+    if (medium.liquid) {
+        // Elastic half-space against the liquid (SurfaceMaterial::HalfSpace).
+        const ElasticWall w = elasticProperties(def);
+        out.halfSpace.enabled = true;
+        out.angleDependent = true; // evaluated per angle of incidence (absorptionAt uses halfSpace)
+        out.halfSpace.densityRatio = w.density / medium.density.value;
+        out.halfSpace.longitudinalRatio = w.longitudinal / c;
+        out.halfSpace.shearRatio = w.shear / c;
+        const double a = model::parisAverage([&](double u) { return SurfaceMaterial::halfSpaceAbsorption(out.halfSpace, u); });
+        out.absorption = filledBands(a);
+        inf.absorptionOrigin.fill(DataOrigin::Estimate);
+        inf.notes.push_back(w.saturatedPorous
+            ? "Porous or soft wall material in a liquid: it fills with the liquid and is treated as acoustically transparent; the concrete wall behind it reflects (estimate)."
+            : "Wall in a liquid: reflection from the impedance of the material (typical density and wave speeds, estimate) against the liquid.");
         if (info) *info = inf;
         return out;
     }

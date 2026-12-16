@@ -59,6 +59,11 @@ std::vector<Arrival> computeImageSources(const ShoeboxRoom& room, const MediumPr
             if (hy1) g *= std::pow(refl(3, b, uy), hy1);
             if (hz0) g *= std::pow(refl(4, b, uz), hz0);
             if (hz1) g *= std::pow(refl(5, b, uz), hz1);
+            // Pressure-release surfaces (free surface of a liquid) invert the reflected pressure.
+            for (int k = 0; k < 6; ++k) {
+                const int hits[6] = {hx0, hx1, hy0, hy1, hz0, hz1};
+                if (room.surfaces[k].reflectionSign < 0.0 && (hits[k] % 2) == 1) g = -g;
+            }
             a.amplitude[b] = g;
         }
         out.push_back(a);

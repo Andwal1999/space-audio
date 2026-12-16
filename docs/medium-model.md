@@ -56,3 +56,66 @@ the physical model above.
   (radiated pressure ~ rho); that coupling is not applied.
 * Inhomogeneous media (regions with different gases) are not modelled yet; `MediumProperties` per region
   is the planned extension point.
+
+## Liquids
+
+Code: `engine/physics/{Liquid.h,Liquid.cpp,LiquidTables.inc}`, `MediumType::Liquid` in `Medium.{h,cpp}`, wall model in
+`engine/materials/src/Resolve.cpp` (`elasticProperties`) and `SurfaceMaterial::HalfSpace` (`ShoeboxRoom.h`).
+Tests: `tests/test_liquids.cpp`; plugin checks in `SpaceReverbQualityTest` (section "Ciecze").
+
+### Liquids and their data
+
+| Group | Liquid (id) | c, rho, mu, kappa, cp, gamma | Absorption | Label |
+| --- | --- | --- | --- | --- |
+| water | `water`, `heavy_water` | CoolProp 8.1 tables along the saturation line (IAPWS-95 / Herrig 2018 for D2O), first-order correction above the vapour pressure (d rho/dp, dc/dp) | Francois & Garrison (1982) pure-water term; D2O scaled with the viscosity ratio | standard (thermo), estimated (absorption) |
+| water | `sea_water` | UNESCO 1983: Chen & Millero sound speed, EOS-80 one-atmosphere density, freezing point (Millero 1978) | Francois & Garrison: boric acid + MgSO4 relaxations (salinity, pH 8) + pure water | standard / estimated |
+| liquefied gases | `liquid_nitrogen`, `liquid_oxygen`, `liquid_argon`, `liquid_helium`, `liquid_hydrogen`, `lng_methane`, `lpg_propane`, `liquid_carbon_dioxide`, `liquid_ammonia` | CoolProp 8.1 reference equations of state (tables, same correction) | classical: shear viscosity + heat conduction + bulk viscosity taken equal to shear viscosity (estimate) | standard / estimated |
+| acids | `sulfuric_acid_85` | c = 1470 m/s, rho = 1800 kg/m^3, mu ~ 25 mPa s (Hopkins et al., PRL 95, 254301, 2005), constant | classical with these values (estimate) | estimated |
+| acids | `acetic_acid` | c = 1173 m/s at 19.6 C (Engineering ToolBox table), rho = 1049, mu = 1.22 mPa s (CRC values), constant | classical (estimate) | estimated |
+
+Tables: `tools/reference/liquid_tables.py` (32 temperatures from 0.5 K above the triple point, He from 2.25 K above
+the lambda point, to the temperature where the vapour pressure is 1 MPa or 0.97 Tc). Interpolation + the pressure
+correction reproduce CoolProp evaluated directly at (T, p) within 0.5 % (c) and 0.3 % (rho) (test).
+
+Temperature outside the range is clamped (`liquid.temperature_clamped`, out-of-range label); a pressure below the
+vapour pressure is raised to it, i.e. a closed vessel (`liquid.pressure_raised`). Humidity does not apply.
+
+### Walls in a liquid
+
+Air-measured absorption tables describe pores, panel vibration and roughness at air impedance; they say nothing about a
+wall under a liquid (the equivalent-impedance re-referencing used for gases would give nonsense: a concrete wall with
+alpha = 0.02 in air has an equivalent impedance far *below* water's rho c). For liquids each wall is an **elastic
+half-space** with typical density and longitudinal/shear wave speeds of its material family (estimates;
+`elasticProperties`). Reflection of a plane wave from a liquid-solid interface (Brekhovskikh & Godin, Acoustics of
+Layered Media I, ch. 4):
+
+    R = (Z_L cos^2 2t_s + Z_S sin^2 2t_s - Z) / (Z_L cos^2 2t_s + Z_S sin^2 2t_s + Z),  alpha(theta) = 1 - |R|^2
+
+with Snell angles in the wall (complex beyond the critical angles). Energy carried into the wall as longitudinal and
+shear waves is lost; beyond both critical angles the reflection is total. The band value `absorption` is the Paris
+average; the image sources and the ray tracer use `alpha(theta)` per reflection. Porous / soft materials are taken as
+liquid-filled and transparent: the concrete behind them reflects. Scattering is unchanged (roughness model with the
+liquid's wavenumber).
+
+**Free surface** (`MediumState::freeSurface`): the ceiling slot becomes the liquid-gas interface (air, 413 rayl, fluid
+half-space): alpha ~ 1e-3, reflected pressure inverted (`SurfaceMaterial::reflectionSign = -1`, used by both image-source
+methods), and the shoebox modes become quarter-wave modes in z (`RoomMode::zHalf`, cos((n+1/2) pi z / Lz)).
+
+### IR length
+
+With strongly angle-dependent walls the diffuse-field decay estimates (Eyring, axial bound) can be much too short:
+energy at angles of total reflection decays only through scattering. `simulate` therefore traces again (up to twice)
+when the histogram has not decayed by 60 dB, using the decay rate measured at its end (`tailDecayT60`). Before this,
+such tails were cut silently at the first trace length (this also applied to some gas rooms).
+
+### Known limits
+
+* Half-space walls: thin walls (a steel tank with air outside) vibrate as plates at low frequencies; not modelled.
+* Wall properties are typical values (+-20 % or more); shear-wave and longitudinal speeds of real concrete, brick and
+  wood vary a lot.
+* Mode damping uses the angle-averaged (Paris) wall absorption, the geometric part the angle-dependent one: in liquids
+  the modal band can decay faster than the mid frequencies.
+* Light liquids (He, H2) against stiff walls give almost no wall loss: tails up to the 15 s limit.
+* Acids: constant properties (no temperature data used); temperature range limited to 15..30 / 17..30 C.
+* Liquid helium II (superfluid, second sound), cavitation, bubbles, stratification are not modelled.
+* Source level is not coupled to the medium (same pressure at 1 m as in air).

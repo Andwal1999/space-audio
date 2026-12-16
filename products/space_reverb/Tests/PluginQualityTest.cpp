@@ -423,6 +423,8 @@ void testClicks(std::map<std::string, double>& clickResults) {
 
     auto measure = [&](const std::string& name, const std::function<void(std::size_t)>& automation, double limitDb, bool knownIssue = false, bool expectNewIr = false) {
         setParam(*p, pid::medium, 0.0f); // every scenario starts in air (a previous one may end in vacuum)
+        setParam(*p, pid::liquid, 0.0f); // ... and without a liquid
+        setParam(*p, pid::freeSurface, 0.0f);
         settle(*p, block);
         std::vector<std::pair<std::size_t,int>> deliveries;
         int lastCount = p->getFullDelivered() + p->getDraftsDelivered();
@@ -478,6 +480,10 @@ void testClicks(std::map<std::string, double>& clickResults) {
     measure("zmiana ośrodka: powietrze / hel / próżnia / CO2", sceneAutomation({
         [&] { setParam(*p, pid::medium, 2.0f); }, [&] { setParam(*p, pid::medium, 1.0f); },
         [&] { setParam(*p, pid::medium, 6.0f); }, [&] { setParam(*p, pid::medium, 0.0f); }}), -60.0, false, true);
+    measure("zmiana cieczy: woda / ciekły azot / kwas siarkowy / lustro cieczy / brak", sceneAutomation({
+        [&] { setParam(*p, pid::liquid, 1.0f); }, [&] { setParam(*p, pid::liquid, 4.0f); },
+        [&] { setParam(*p, pid::liquid, 13.0f); }, [&] { setParam(*p, pid::freeSurface, 1.0f); },
+        [&] { setParam(*p, pid::liquidTemperature, 80.0f); }, [&] { setParam(*p, pid::liquid, 0.0f); }}), -60.0, false, true);
     measure("drobne ruchy słuchacza (wysokość +-1 cm)", sceneAutomation({
         [&] { setParam(*p, pid::lisZ, 0.452f); }, [&] { setParam(*p, pid::lisZ, 0.448f); }}), -60.0, false, true);
     measure("zmiana tylko długości sali 7 / 9 m", sceneAutomation({
@@ -487,6 +493,95 @@ void testClicks(std::map<std::string, double>& clickResults) {
 
     metric("czas rzeczywisty", "alokacje pamięci w processBlock podczas testów trzasków", static_cast<double>(rt.heap - heap0), "0");
     if (kLockProbe) metric("czas rzeczywisty", "blokady (mutex) w processBlock podczas testów trzasków", static_cast<double>(rt.locks - locks0), "0");
+}
+
+// Every liquid: simulation runs, output finite and at a sensible level, no real-time violations; Dry/Wet
+// and Bypass keep the level of the dry signal unchanged.
+void testLiquids() {
+    std::printf("\n== Ciecze: każde środowisko, poziomy, Dry/Wet, Bypass\n");
+    const double fs = 48000.0;
+    const int block = 256;
+    auto p = makeProcessor(fs, block);
+    setParam(*p, pid::dry, -60.0f);
+    setParam(*p, pid::wet, 0.0f);
+    setParam(*p, pid::length, 10.0f); setParam(*p, pid::width, 6.0f); setParam(*p, pid::height, 3.0f);
+    const int concrete = materialIndex("concrete_smooth");
+    setParam(*p, pid::walls, static_cast<float>(concrete)); setParam(*p, pid::floorMat, static_cast<float>(concrete));
+    setParam(*p, pid::ceiling, static_cast<float>(concrete));
+    settle(*p, block);
+    const auto x = pinkNoise(fs, 1.0, 0.25f, 5);
+    auto rms = [](const std::vector<float>& v) { double e = 0; for (float a : v) e += static_cast<double>(a) * a; return std::sqrt(e / std::max<std::size_t>(1, v.size())); };
+    const double inRms = rms(x);
+    const long heap0 = rt.heap, locks0 = rt.locks;
+    const auto& names = liquidNames();
+    for (int i = 0; i <= space::kNumLiquids; ++i) {
+        setParam(*p, pid::liquid, static_cast<float>(i));
+        const int before = p->getFullDelivered();
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        bool ok = true;
+        while (p->getFullDelivered() == before || p->isSimulationBusy()) {
+            if (juce::Time::getMillisecondCounterHiRes() - t0 > 120000.0) { ok = false; break; }
+            juce::Thread::sleep(10);
+        }
+        const double simMs = juce::Time::getMillisecondCounterHiRes() - t0;
+        settle(*p, block);
+        const auto y = run(*p, x, block);
+        bool finite = true;
+        for (const auto& ch : y) for (float v : ch) finite = finite && std::isfinite(v);
+        const double levelDb = db20(rms(y[0]) / inRms);
+        const std::string n = names[i].toStdString();
+        const double c = space::computeMedium(buildMedium(p->state)).speedOfSound.value;
+        metric("ciecze", n + ": c [m/s]", c);
+        metric("ciecze", n + ": czas symulacji pełnej jakości [s]", simMs / 1000.0);
+        // Long tails sum up to a high level (air in a concrete room: about +10 dB); the check guards against blow-ups.
+        metric("ciecze", n + ": poziom Wet (szum różowy) [dB wzgl. wejścia]", levelDb, "-40..+30");
+        check(ok && p->getLastSimulationError().isEmpty(), n + ": symulacja zakończona bez błędu");
+        check(finite, n + ": wyjście skończone");
+        check(levelDb > -40.0 && levelDb < 30.0, n + ": poziom pogłosu w rozsądnych granicach (bez eksplozji)");
+    }
+    metric("czas rzeczywisty", "alokacje pamięci w processBlock podczas testu cieczy", static_cast<double>(rt.heap - heap0), "0");
+    if (kLockProbe) metric("czas rzeczywisty", "blokady (mutex) w processBlock podczas testu cieczy", static_cast<double>(rt.locks - locks0), "0");
+
+    // Dry/Wet and Bypass with a liquid (water, free surface): with Wet off the output is the dry signal at 0 dB,
+    // and Bypass passes the input unchanged: switching the effect off never changes the dry level.
+    setParam(*p, pid::liquid, 1.0f);
+    setParam(*p, pid::freeSurface, 1.0f);
+    settle(*p, block);
+    setParam(*p, pid::dry, 0.0f);
+    setParam(*p, pid::wet, -60.0f);
+    run(*p, std::vector<float>(static_cast<std::size_t>(0.5 * fs), 0.0f), block); // gain ramps + tail of the previous test
+    p->prepareToPlay(fs, block);
+    const auto yDry = run(*p, x, block);
+    double maxDiff = 0.0;
+    for (std::size_t i = 0; i < x.size(); ++i) maxDiff = std::max(maxDiff, static_cast<double>(std::abs(yDry[0][i] - x[i])));
+    metric("ciecze", "Wet wyłączony (-60 dB), Dry 0 dB: max różnica wyjście - wejście", maxDiff, "< 1e-6");
+    check(maxDiff < 1e-6, "woda: Dry 0 dB i Wet wyłączony = sygnał wejściowy bez zmian (bit w bit)");
+    juce::AudioBuffer<float> bb(2, block);
+    juce::MidiBuffer midi;
+    double bypassDiff = 0.0;
+    for (std::size_t pos = 0; pos + static_cast<std::size_t>(block) <= x.size(); pos += static_cast<std::size_t>(block)) {
+        for (int ch = 0; ch < 2; ++ch) for (int i = 0; i < block; ++i) bb.setSample(ch, i, x[pos + static_cast<std::size_t>(i)]);
+        p->processBlockBypassed(bb, midi);
+        for (int i = 0; i < block; ++i) bypassDiff = std::max(bypassDiff, static_cast<double>(std::abs(bb.getSample(0, i) - x[pos + static_cast<std::size_t>(i)])));
+    }
+    metric("ciecze", "Bypass: max różnica wyjście - wejście", bypassDiff, "0");
+    check(bypassDiff < 1e-9, "Bypass przepuszcza sygnał bez zmiany głośności");
+    // Dry + Wet together: the dry part keeps its level (output = dry + wet, nothing scaled by the mix).
+    setParam(*p, pid::wet, -6.0f);
+    run(*p, std::vector<float>(static_cast<std::size_t>(0.3 * fs), 0.0f), block);
+    p->prepareToPlay(fs, block); // both runs start from empty convolvers
+    const auto yMix = run(*p, x, block);
+    setParam(*p, pid::dry, -60.0f);
+    run(*p, std::vector<float>(static_cast<std::size_t>(3.0 * fs), 0.0f), block);
+    p->prepareToPlay(fs, block);
+    const auto yWet = run(*p, x, block);
+    double mixErr = 0.0;
+    for (std::size_t i = static_cast<std::size_t>(0.05 * fs); i < x.size(); ++i)
+        mixErr = std::max(mixErr, static_cast<double>(std::abs(yMix[0][i] - (x[i] + yWet[0][i]))));
+    metric("ciecze", "Dry 0 dB + Wet -6 dB: max odchyłka od (sucho + mokro osobno)", mixErr, "< 1e-3");
+    check(mixErr < 1e-3, "miks Dry/Wet = suma ścieżek: suchy sygnał zachowuje poziom");
+    setParam(*p, pid::liquid, 0.0f);
+    setParam(*p, pid::freeSurface, 0.0f);
 }
 
 void testLayouts() {
@@ -722,6 +817,7 @@ int main(int argc, char** argv) {
     testState();
     std::map<std::string, double> clicks;
     testClicks(clicks);
+    testLiquids();
     testLayouts();
 
     const std::vector<double> rates = quick ? std::vector<double>{44100.0, 48000.0, 96000.0, 192000.0}
@@ -734,6 +830,18 @@ int main(int argc, char** argv) {
         setParam(p, pid::length, 50.0f); setParam(p, pid::width, 40.0f); setParam(p, pid::height, 25.0f);
         setParam(p, pid::walls, static_cast<float>(concrete)); setParam(p, pid::floorMat, static_cast<float>(concrete));
         setParam(p, pid::ceiling, static_cast<float>(concrete)); }, quick ? std::vector<double>{48000.0, 192000.0} : rates, blocks, cpuSeconds);
+    auto cpuLiquid = testCpu("ciecz: ciekły azot w zbiorniku stalowym 6x4x4 m (długi ogon)", [&](SpaceReverbProcessor& p) {
+        const int steel = materialIndex("metal_smooth");
+        setParam(p, pid::length, 6.0f); setParam(p, pid::width, 4.0f); setParam(p, pid::height, 4.0f);
+        setParam(p, pid::walls, static_cast<float>(steel)); setParam(p, pid::floorMat, static_cast<float>(steel));
+        setParam(p, pid::ceiling, static_cast<float>(steel)); setParam(p, pid::liquid, 4.0f); }, {48000.0, 96000.0},
+        quick ? std::vector<int>{64, 512} : blocks, cpuSeconds);
+    for (const auto& r : cpuLiquid) {
+        const std::string cfg = "ciekły azot, " + std::to_string(static_cast<int>(r.fs)) + " Hz, bufor " + std::to_string(r.block);
+        metric("cpu", cfg + ": średnio [% czasu bloku]", r.meanPct, "< 100, cel < 50");
+        metric("cpu", cfg + ": najgorszy 1 blok na 1000 (p99.9) [% czasu bloku]", r.p999Pct, "< 100");
+        check(r.p999Pct < 100.0, cfg + ": bez przekroczeń czasu bloku");
+    }
     double worstMean = 0.0;
     int overruns = 0, overrunsUpTo96k = 0;
     for (int k = 0; k < 2; ++k)
