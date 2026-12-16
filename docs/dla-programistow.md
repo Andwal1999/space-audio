@@ -11,11 +11,12 @@ engine/                 silnik fizyczny, C++20, BEZ JUCE (współdzielony z przy
   physics/              ośrodek: powietrze ISO 9613-1, gazy i mieszaniny, próżnia; geometria sali
   materials/            biblioteka materiałów (data/materials/builtin.json wkompilowany w kod), modele kąta i ośrodka
   acoustics/            scena (SceneDesc, JSON), źródła pozorne, ray tracing, synteza późnego pogłosu, mody, analiza
-  render/               splot bez latencji (partycjonowany), plany FFT
+  render/               splot bez latencji (partycjonowany), plany FFT, korektor parametryczny (ParametricEq, ADR 0009)
 products/space_reverb/  wtyczka JUCE (VST3 + Standalone)
   Source/               procesor, parametry (SceneParameters), wątek symulacji (SimulationWorker), edytor
-  Source/ui/            interfejs: Strings (wszystkie teksty, PL/EN), ControlPanel, RoomView3D, ResponseView, Theme
-  Tests/                PluginSmokeTest (bez GUI), EditorSnapshot (zrzuty ekranu PNG)
+  Source/eq/            korekcja wejścia i pogłosu: parametry eq_in_* / eq_wet_*, odczepy analizatora (lock-free)
+  Source/ui/            interfejs: Strings (wszystkie teksty, PL/EN), ControlPanel, RoomView3D, ResponseView, EqView, Theme
+  Tests/                PluginSmokeTest (bez GUI), EditorSnapshot (zrzuty ekranu PNG), PluginEqTest (korekcja)
 tools/spacecli/         narzędzie wiersza poleceń: render sceny, tabela materiałów, właściwości ośrodka
 tools/docs/             budowanie instrukcji użytkownika (HTML) i odświeżanie zrzutów
 tools/reference/        skrypty danych referencyjnych (CoolProp) do testów

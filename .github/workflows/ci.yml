@@ -61,7 +61,7 @@ jobs:
       - name: Configure
         run: cmake -S . -B build/q -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPACE_BUILD_PLUGIN=ON
       - name: Build quality test and engine tests
-        run: cmake --build build/q -j --target SpaceReverbQualityTest space_quality_tests space_rt_tests
+        run: cmake --build build/q -j --target SpaceReverbQualityTest SpaceReverbEqTest space_quality_tests space_rt_tests
       - name: Engine quality suite (metrics)
         env:
           SPACE_QUALITY_METRICS: ${{ github.workspace }}/quality/engine-linux.tsv
@@ -76,6 +76,11 @@ jobs:
           MODE=--quick
           if [ "${{ inputs.full_quality }}" = "true" ]; then MODE=--full; fi
           ./build/q/products/space_reverb/SpaceReverbQualityTest_artefacts/Release/SpaceReverbQualityTest $MODE | tee quality/plugin-linux.log
+      - name: Equalizer test (input and reverb EQ)
+        run: |
+          MODE=--quick
+          if [ "${{ inputs.full_quality }}" = "true" ]; then MODE=--full; fi
+          ./build/q/products/space_reverb/SpaceReverbEqTest_artefacts/Release/SpaceReverbEqTest $MODE | tee quality/eq-linux.log
       - name: Listening files
         run: ./build/q/products/space_reverb/SpaceReverbQualityTest_artefacts/Release/SpaceReverbQualityTest --render-only odsluch
       - name: Measured-values report
@@ -121,6 +126,8 @@ jobs:
           $code = $LASTEXITCODE
           Get-Content quality/plugin-windows.tsv   # metrics in the log too (artifact downloads may be blocked)
           if ($code -ne 0) { exit 1 }
+      - name: Equalizer test (quick)
+        run: '& "build/windows-x64/products/space_reverb/SpaceReverbEqTest_artefacts/Release/SpaceReverbEqTest.exe" --quick'
       - name: Preset library check (every built-in preset loads and simulates)
         run: '& "build/windows-x64/products/space_reverb/SpaceReverbPresetRender_artefacts/Release/SpaceReverbPresetRender.exe" --check'
       - name: Editor screenshots (BASIC / ADVANCED / every panel / vacuum)

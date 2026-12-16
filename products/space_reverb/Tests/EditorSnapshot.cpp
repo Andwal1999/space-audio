@@ -1,11 +1,13 @@
 // Renders the SPACE REVERB editor to PNG files (BASIC, ADVANCED, vacuum) for visual review.
-// Usage: SpaceReverbEditorSnapshot <output-dir>
+// Usage: SpaceReverbEditorSnapshot <output-dir> [--eq-only]
 #include "../Source/PluginEditor.h"
 #include "../Source/PluginProcessor.h"
 #include "../Source/SceneParameters.h"
+#include "../Source/eq/EqParameters.h"
 #include "space/materials/MaterialLibrary.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <functional>
 
@@ -92,10 +94,73 @@ static bool checkPresetMenu(juce::Component& root) {
     return ok;
 }
 
+// Equalizer view (KOREKCJA): both equalizers with typical settings and the analyser fed with pink noise.
+static void setEqParam(SpaceReverbProcessor& p, const juce::String& id, float plain) {
+    auto* prm = p.state.getParameter(id);
+    prm->setValueNotifyingHost(prm->convertTo0to1(plain));
+}
+
+static void feedAudio(SpaceReverbProcessor& p, double seconds) {
+    juce::AudioBuffer<float> buf(2, 512);
+    juce::MidiBuffer midi;
+    float b0 = 0, b1 = 0, b2 = 0;
+    juce::Random rng(5);
+    const int blocks = static_cast<int>(seconds * 48000.0 / 512);
+    for (int k = 0; k < blocks; ++k) {
+        for (int i = 0; i < 512; ++i) {  // pink noise (Kellet's economy filter), with a kick every 0.5 s
+            const float w = rng.nextFloat() * 2.0f - 1.0f;
+            b0 = 0.99765f * b0 + w * 0.0990460f;
+            b1 = 0.96300f * b1 + w * 0.2965164f;
+            b2 = 0.57000f * b2 + w * 1.0526913f;
+            const int t = (k * 512 + i) % 24000;
+            const float kick = t < 4000 ? 0.6f * std::sin(6.2831853f * 55.0f * t / 48000.0f) * std::exp(-t / 1500.0f) : 0.0f;
+            const float v = 0.08f * (b0 + b1 + b2 + w * 0.1848f) + kick;
+            buf.setSample(0, i, v);
+            buf.setSample(1, i, v);
+        }
+        p.processBlock(buf, midi);
+        if (k % 2 == 1) juce::MessageManager::getInstance()->runDispatchLoopUntil(15);
+    }
+}
+
+static bool eqShots(SpaceReverbProcessor& proc, juce::Component& ed, const juce::File& dir) {
+    using space::render::EqFilterType;
+    using eq::Target;
+    struct B { Target t; int band; EqFilterType type; float f, g, q; int slope; };
+    const B bands[] = {
+        {Target::Input, 0, EqFilterType::HighPass, 60, 0, 0.707f, 1},  {Target::Input, 1, EqFilterType::LowShelf, 150, 3, 0.707f, 0},
+        {Target::Input, 2, EqFilterType::Bell, 450, -4, 1.4f, 0},      {Target::Input, 3, EqFilterType::Bell, 3000, 5, 1.0f, 0},
+        {Target::Input, 4, EqFilterType::HighShelf, 10000, 2, 0.707f, 0},
+        {Target::Reverb, 0, EqFilterType::HighPass, 200, 0, 0.707f, 0}, {Target::Reverb, 2, EqFilterType::Bell, 2500, -6, 2.0f, 0},
+        {Target::Reverb, 5, EqFilterType::LowPass, 7000, 0, 0.707f, 1},
+    };
+    for (const auto& b : bands) {
+        setEqParam(proc, eq::id(b.t, b.band, "type"), static_cast<float>(b.type));
+        setEqParam(proc, eq::id(b.t, b.band, "freq"), b.f);
+        setEqParam(proc, eq::id(b.t, b.band, "gain"), b.g);
+        setEqParam(proc, eq::id(b.t, b.band, "q"), b.q);
+        setEqParam(proc, eq::id(b.t, b.band, "slope"), static_cast<float>(b.slope));
+        setEqParam(proc, eq::id(b.t, b.band, "on"), 1.0f);
+    }
+    setEqParam(proc, eq::id(Target::Input, -1, "on"), 1.0f);
+    setEqParam(proc, eq::id(Target::Input, -1, "gain"), -1.0f);
+    setEqParam(proc, eq::id(Target::Reverb, -1, "on"), 1.0f);
+    bool ok = clickButton(ed, juce::String::fromUTF8("KOREKCJA (EQ)"));
+    feedAudio(proc, 2.0);
+    ok = save(ed, dir.getChildFile("editor_eq_input.png")) && ok;
+    ok = clickButton(ed, juce::String::fromUTF8("POGŁOS")) && ok;
+    feedAudio(proc, 3.0);
+    ok = save(ed, dir.getChildFile("editor_eq_reverb.png")) && ok;
+    ok = clickButton(ed, juce::String::fromUTF8("PRZESTRZEŃ (3D)")) && ok;
+    if (!ok) std::printf("FAILED: equalizer view\n");
+    return ok;
+}
+
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::File dir(argc > 1 ? juce::File::getCurrentWorkingDirectory().getChildFile(argv[1])
                                   : juce::File::getCurrentWorkingDirectory());
+    const bool eqOnly = argc > 2 && juce::String(argv[2]) == "--eq-only";
     dir.createDirectory();
 
     SpaceReverbProcessor proc;
@@ -109,6 +174,11 @@ int main(int argc, char** argv) {
     pump(proc, 2000);
     bool ok = save(*ed, dir.getChildFile("editor_basic.png"));
     ok = checkPresetMenu(*ed) && ok;
+    if (eqOnly) {
+        ok = eqShots(proc, *ed, dir) && ok;
+        ed.reset();
+        return ok ? 0 : 1;
+    }
 
     clickButton(*ed, "ZAAWANSOWANY");
     setParam(proc, pid::length, 24.0f);
@@ -189,6 +259,8 @@ int main(int argc, char** argv) {
     setParam(proc, pid::mode, 0.0f);
     pump(proc, 30000);
     ok = save(*ed, dir.getChildFile("editor_creative_in_physical_mode.png")) && ok;
+
+    ok = eqShots(proc, *ed, dir) && ok;
 
     ed.reset();
     proc.releaseResources();
