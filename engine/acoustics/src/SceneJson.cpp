@@ -99,12 +99,32 @@ SceneDesc sceneFromJson(const std::string& text) {
         const json& m = j.at("medium");
         const std::string type = m.value("type", "air");
         Gas g;
+        Liquid lq;
         if (mediumTypeFromString(type, s.medium.type)) {
         } else if (gas::fromId(type, g) && g != Gas::WaterVapour) {
             s.medium = MediumState::pure(g); // e.g. "helium": a pure gas
+        } else if (liquid::fromId(type, lq)) {
+            s.medium = MediumState::ofLiquid(lq); // e.g. "sea_water", "liquid_nitrogen"
         } else {
-            throw std::runtime_error("medium.type: 'air', 'vacuum', 'mixture' or a gas id (helium, hydrogen, nitrogen, oxygen, "
-                                     "carbon_dioxide, argon, neon, krypton, xenon)");
+            throw std::runtime_error("medium.type: 'air', 'vacuum', 'mixture', 'liquid', a gas id (helium, hydrogen, nitrogen, oxygen, "
+                                     "carbon_dioxide, argon, neon, krypton, xenon) or a liquid id (water, sea_water, heavy_water, "
+                                     "liquid_nitrogen, liquid_oxygen, liquid_argon, liquid_helium, liquid_hydrogen, lng_methane, "
+                                     "lpg_propane, liquid_carbon_dioxide, liquid_ammonia, sulfuric_acid_85, acetic_acid)");
+        }
+        if (m.contains("liquid")) {
+            const std::string lid = m.at("liquid").get<std::string>();
+            if (!liquid::fromId(lid, lq)) throw std::runtime_error("medium.liquid: unknown liquid '" + lid + "'");
+            const double keepT = s.medium.type == MediumType::Liquid && s.medium.liquid == lq ? s.medium.temperatureC
+                                                                                                 : liquid::info(lq).typicalTemperatureC;
+            s.medium.type = MediumType::Liquid;
+            s.medium.liquid = lq;
+            s.medium.temperatureC = keepT;
+        }
+        if (s.medium.type == MediumType::Liquid) {
+            s.medium.salinityPsu = m.value("salinityPsu", s.medium.salinityPsu);
+            s.medium.pH = m.value("pH", s.medium.pH);
+            s.medium.freeSurface = m.value("freeSurface", s.medium.freeSurface);
+            if (!(s.medium.salinityPsu >= 0.0 && s.medium.salinityPsu <= 42.0)) throw std::runtime_error("medium.salinityPsu: 0..42");
         }
         if (m.contains("composition")) {
             // {"helium": 0.8, "oxygen": 0.2} - mole (volume) fractions, normalised by the engine.
@@ -202,6 +222,11 @@ std::string sceneToJson(const SceneDesc& s) {
     j["surfaces"] = surf;
     j["medium"] = {{"type", toString(s.medium.type)}, {"temperatureC", s.medium.temperatureC},
                    {"pressureKPa", s.medium.pressurePa / 1000.0}, {"humidityPercent", s.medium.relativeHumidityPercent}};
+    if (s.medium.type == MediumType::Liquid) {
+        j["medium"]["liquid"] = liquid::id(s.medium.liquid);
+        j["medium"]["freeSurface"] = s.medium.freeSurface;
+        if (s.medium.liquid == Liquid::SeaWater) { j["medium"]["salinityPsu"] = s.medium.salinityPsu; j["medium"]["pH"] = s.medium.pH; }
+    }
     if (s.medium.type == MediumType::Mixture) {
         json comp = json::object();
         for (const auto& c : s.medium.composition) comp[gas::id(c.gas)] = c.fraction;

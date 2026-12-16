@@ -211,6 +211,20 @@ int main(int argc, char** argv) {
     ok = save(*ed, dir.getChildFile("editor_vacuum.png")) && ok;
     setParam(proc, pid::medium, 0.0f);
 
+    // Liquids: water with a free surface (pool), sea water (salinity shown), liquid nitrogen (temperature in C).
+    setParam(proc, pid::liquid, 1.0f);
+    setParam(proc, pid::freeSurface, 1.0f);
+    pump(proc, 30000);
+    ok = save(*ed, dir.getChildFile("editor_liquid_water.png")) && ok;
+    setParam(proc, pid::liquid, 2.0f);
+    pump(proc, 30000);
+    ok = save(*ed, dir.getChildFile("editor_liquid_sea.png")) && ok;
+    setParam(proc, pid::liquid, 4.0f);
+    setParam(proc, pid::freeSurface, 0.0f);
+    pump(proc, 60000);
+    ok = save(*ed, dir.getChildFile("editor_liquid_nitrogen.png")) && ok;
+    setParam(proc, pid::liquid, 0.0f);
+
     // Reverb longer than the 15 s IR limit (large concrete hall): the status line says the tail is cut.
     {
         const auto& lib = space::materials::MaterialLibrary::builtin();

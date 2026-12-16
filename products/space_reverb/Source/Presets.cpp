@@ -13,6 +13,7 @@ const juce::Identifier kPresetProperty{"preset"};
 const juce::StringArray* keysFor(const juce::String& id) {
     if (id == pid::medium) return &mediumKeys();
     if (id == pid::admixture) return &admixtureKeys();
+    if (id == pid::liquid) return &liquidKeys();
     if (id == pid::walls || id == pid::floorMat || id == pid::ceiling) return &materialKeys();
     if (id == pid::shape) { // geometry::ShapeKind order
         static const juce::StringArray k{"box", "cube", "irregular", "rounded_box", "vaulted_hall", "tunnel", "cathedral",

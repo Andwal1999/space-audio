@@ -27,13 +27,13 @@ double bandInterpolate(const BandArray& v, double f) {
 double modeDamping(const ShoeboxRoom& room, const MediumProperties& medium, const RoomMode& m) {
     const double c = medium.speedOfSound.value;
     const double V = room.volume();
-    const int n[3] = {m.nx, m.ny, m.nz};
+    const double n[3] = {static_cast<double>(m.nx), static_cast<double>(m.ny), m.zOrder()};
     double sumMode = 0.0, sumDiffuse = 0.0, scatterArea = 0.0;
     for (int w = 0; w < 6; ++w) {
         const auto& surf = room.surfaces[w];
         const double alpha = std::clamp(bandInterpolate(surf.absorption, m.frequencyHz), 0.0, 0.99);
         const double a = -std::log(1.0 - alpha) * room.surfaceArea(w);
-        const double eps = n[w / 2] != 0 ? 1.0 : 0.5;
+        const double eps = n[w / 2] != 0.0 ? 1.0 : 0.5;
         sumMode += a * eps;
         sumDiffuse += a;
         scatterArea += std::clamp(bandInterpolate(surf.scattering, m.frequencyHz), 0.0, 1.0) * room.surfaceArea(w);
@@ -59,7 +59,7 @@ std::vector<DampedMode> dampedShoeboxModes(const ShoeboxRoom& room, const Medium
 
 double modeShape(const ShoeboxRoom& room, const RoomMode& m, const Vec3& p) {
     return std::cos(m.nx * constants::pi * p.x / room.size.x) * std::cos(m.ny * constants::pi * p.y / room.size.y)
-         * std::cos(m.nz * constants::pi * p.z / room.size.z);
+         * std::cos(m.zOrder() * constants::pi * p.z / room.size.z);
 }
 
 double automaticCrossoverHz(const ShoeboxRoom& room, const MediumProperties& medium) {
@@ -123,7 +123,7 @@ std::vector<std::vector<double>> renderModalLowpass(const std::vector<DampedMode
         eP[i] = std::exp(cd(-d * T, wd[i] * T));
         eM[i] = std::exp(cd(-d * T, -wd[i] * T));
         ringsPastEnd[i] = d * T < 14.0; // e^{-14} ~ -120 dB
-        const int nonZero = (m.nx != 0) + (m.ny != 0) + (m.nz != 0);
+        const int nonZero = (m.nx != 0) + (m.ny != 0) + (m.zOrder() != 0.0);
         const double eps = static_cast<double>(1 << nonZero);
         const double ps = modeShape(room, m, src);
         for (std::size_t r = 0; r < R; ++r)

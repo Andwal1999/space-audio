@@ -116,7 +116,7 @@ void SpaceReverbEditor::resized() {
 }
 
 void SpaceReverbEditor::updateStatus(const VisualSnapshotPtr& s) {
-    const bool vacuum = juce::roundToInt(processor.state.getRawParameterValue(pid::medium)->load()) == 1;
+    const bool vacuum = !selectedLiquid(processor.state) && juce::roundToInt(processor.state.getRawParameterValue(pid::medium)->load()) == 1;
     const bool busy = processor.isSimulationBusy();
     const auto error = processor.getLastSimulationError();
     juce::String text, tip;
