@@ -62,6 +62,13 @@ juce::Font SpaceLookAndFeel::getTextButtonFont(juce::TextButton&, int h) {
 
 juce::Label* SpaceLookAndFeel::createSliderTextBox(juce::Slider& s) {
     auto* l = LookAndFeel_V4::createSliderTextBox(s);
+    if (s.isBar()) {  // value written on the bar itself (equalizer bands): no box around it
+        l->setJustificationType(juce::Justification::centred);
+        l->setFont(juce::FontOptions(12.0f));
+        l->setColour(juce::Label::outlineColourId, juce::Colours::transparentBlack);
+        l->setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
+        return l;
+    }
     l->setJustificationType(juce::Justification::centredRight);
     l->setFont(juce::FontOptions(13.0f));
     l->setColour(juce::Label::outlineColourId, colours::outline);

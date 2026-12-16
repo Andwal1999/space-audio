@@ -13,7 +13,7 @@ juce::String localNumber(double v, int decimals) { return i18n::number(v, decima
 } // namespace
 
 SpaceReverbEditor::SpaceReverbEditor(SpaceReverbProcessor& p)
-    : AudioProcessorEditor(p), processor(p), presetBar(p), roomView(p), controls(p) {
+    : AudioProcessorEditor(p), processor(p), presetBar(p), roomView(p), controls(p), eqView(p) {
     setLookAndFeel(&lookAndFeel);
 
     status.setFont(juce::FontOptions(12.5f));
@@ -35,6 +35,17 @@ SpaceReverbEditor::SpaceReverbEditor(SpaceReverbProcessor& p)
     addAndMakeVisible(roomView);
     addAndMakeVisible(controls);
     addAndMakeVisible(response);
+    addChildComponent(eqView);
+
+    spaceTab.setButtonText(tr("view.space"));
+    eqTab.setButtonText(tr("view.eq"));
+    spaceTab.setTooltip(tr("view.space.tip"));
+    eqTab.setTooltip(tr("view.eq.tip"));
+    spaceTab.onClick = [this] { showEq(false); };
+    eqTab.onClick = [this] { showEq(true); };
+    addAndMakeVisible(spaceTab);
+    addAndMakeVisible(eqTab);
+    showEq(false);
 
     setAdvanced(false);
     setResizable(true, true);
@@ -56,6 +67,16 @@ void SpaceReverbEditor::setAdvanced(bool a) {
     roomView.setAdvanced(a);
     controls.setAdvanced(a);
     response.setAdvanced(a);
+    resized();
+}
+
+void SpaceReverbEditor::showEq(bool eq) {
+    eqShown = eq;
+    spaceTab.setToggleState(!eq, juce::dontSendNotification);
+    eqTab.setToggleState(eq, juce::dontSendNotification);
+    roomView.setVisible(!eq);
+    response.setVisible(!eq);
+    eqView.setVisible(eq);
     resized();
 }
 
@@ -85,6 +106,11 @@ void SpaceReverbEditor::resized() {
     presetBar.setBounds(r.removeFromTop(40));
 
     controls.setBounds(r.removeFromRight(juce::jlimit(320, 420, getWidth() / 4)));
+    auto tabs = r.removeFromTop(34).reduced(12, 4);
+    spaceTab.setBounds(tabs.removeFromLeft(200));
+    tabs.removeFromLeft(6);
+    eqTab.setBounds(tabs.removeFromLeft(200));
+    eqView.setBounds(r);
     response.setBounds(r.removeFromBottom(advanced ? 240 : 200));
     roomView.setBounds(r);
 }
@@ -143,8 +169,11 @@ void SpaceReverbEditor::updateStatus(const VisualSnapshotPtr& s) {
 void SpaceReverbEditor::timerCallback() {
     const auto s = processor.getVisualSnapshot();
     presetBar.refresh();
-    roomView.refresh(s);
-    response.setSnapshot(s);
+    if (eqShown) eqView.refresh();
+    else {
+        roomView.refresh(s);
+        response.setSnapshot(s);
+    }
     if (s != lastSnapshot) {
         controls.refresh(s);
         lastSnapshot = s;

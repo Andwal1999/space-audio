@@ -2,6 +2,9 @@
 #include "Presets.h"
 #include "SimulationWorker.h"
 #include "VisualSnapshot.h"
+#include "eq/EqParameters.h"
+#include "eq/SpectrumTap.h"
+#include "space/render/ParametricEq.h"
 #include "space/render/Convolver.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <array>
@@ -70,6 +73,9 @@ public:
     /** Message thread: built-in and user presets. */
     PresetManager& getPresets() { return presets; }
 
+    /** Analyser taps of the equalizers (audio thread writes, editor reads; lock-free). */
+    eq::SpectrumTaps& getSpectrumTaps() { return spectrum; }
+
 private:
     PresetManager presets{state};
     void parameterChanged(const juce::String& id, float) override;
@@ -100,6 +106,11 @@ private:
     std::vector<float> catchIn, catchOut;      // audio thread scratch for catching up
     void readHistory(std::int64_t from, std::int64_t to, float* dst) const;
     void feedFromHistory(space::render::ConvolverSet& set, std::int64_t to, float* scratchIn, float* scratchOut, std::size_t chunk) const;
+
+    // Equalizers: INPUT before everything (dry and reverb feed), REVERB on the wet signal only.
+    space::render::ParametricEq inputEq, reverbEq;   // audio thread only (after prepareToPlay)
+    eq::EqRefs inputEqRefs, reverbEqRefs;
+    eq::SpectrumTaps spectrum;
 
     int maxBlock = 0;
     std::vector<float> mono, wetL, wetR, prevL, prevR;
