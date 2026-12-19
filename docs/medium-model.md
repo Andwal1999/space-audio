@@ -108,6 +108,46 @@ energy at angles of total reflection decays only through scattering. `simulate` 
 when the histogram has not decayed by 60 dB, using the decay rate measured at its end (`tailDecayT60`). Before this,
 such tails were cut silently at the first trace length (this also applied to some gas rooms).
 
+### Liquid layer (partly filled room, audit 2026-12)
+
+Code: `engine/acoustics/{include/space/acoustics/LiquidLayer.h, src/LiquidLayer.cpp}`, `SceneDesc::liquidLayer`
+(scene JSON key `liquidLayer`: `enabled`, `depthM`, `liquid`, `temperatureC`, `salinityPsu`, `pH`), plugin parameter
+`liquid_depth` ("Poziom cieczy", % of the room height; 100 % = the whole room is liquid, as before). Tests:
+`tests/test_liquid_layer.cpp`. Rectangular rooms only (other shapes: the layer is ignored with a warning).
+
+The liquid fills the room from the floor to depth h; the gas of the room is above it. The surface is a fluid-fluid
+interface (Brekhovskikh & Godin, ch. 1; Kinsler et al., Fundamentals of Acoustics, ch. 6):
+
+    sin t1 / c1 = sin t2 / c2,   R = (Z2 cos t1 - Z1 cos t2) / (Z2 cos t1 + Z1 cos t2),   T_energy = 1 - R^2
+
+Air (413 rayl) / water (1.48 Mrayl): R ~ +0.9994 seen from the air (rigid floor, energy transmission 1.1e-3 =
+-29.5 dB at normal incidence, zero beyond the critical angle asin(c_air/c_water) = 13.4 deg), R ~ -0.9994 seen from the
+water (pressure release). The transmitted pressure is 2 Z2/(Z1+Z2) of the incident one: x2 air -> water, 5.6e-4
+(-65 dB) water -> air.
+
+Three cases, chosen by where the source and the listener are:
+
+* **Both under the surface:** the liquid sub-room (height h) with the surface as an inverted-phase ceiling;
+  equal to the full-liquid room with a free surface (test: T30 within 10 %).
+* **Both above:** the gas sub-room above the surface, whose floor is the liquid (alpha ~ 0.001, scattering 0.05).
+* **Across the surface:** early part = refracted image paths of the x/y wall images (ray parameter solved by
+  bisection, travel time from Fermat's principle, ray-tube spreading G = sin t_s / (rho cos t_r d rho / d t_s), pressure
+  scaled by T and Z_R / Z_S); late part = two-medium ray tracer: rays of the source's side spawn transmitted copies at
+  the surface (probability 0.1, weight T / 0.1, copies do not spawn again), the listener's side is recorded,
+  histogram intensities converted to p^2 with Z_R / Z_S; late synthesis uses the listener zone's volume and c. No wave
+  (modal) model across the surface; CREATIVE values are not applied. Reciprocity is checked: p_AB / p_BA = rho_B / rho_A
+  for equal source strength (test), and water -> air is 20 log(rho_air / rho_water) ~ -58 dB below air -> water.
+
+Why the decay heard under the water from a source in the air is much shorter than the air hall itself: only air rays
+within 13.4 deg of the vertical cross the surface. In a hall with smooth walls the long late tail is carried by rays
+travelling nearly horizontally between the walls, and those never enter the water; the near-vertical rays that do
+enter bounce between the water and the (usually absorbing) ceiling and die quickly. Measured on the "Hala basenowa"
+presets (25 x 12 x 6 m, water 2 m): air T30 1 kHz 5.4 s, air -> water 2.3 s, under water 1.9 s.
+
+Not modelled in the layer: surface waves, bubbles (Wood's equation, Minnaert resonance), the evanescent field near
+the surface beyond the critical angle, transmission through the floor, side walls that differ between the gas and the
+liquid zone (each zone resolves the same materials for its own medium).
+
 ### Known limits
 
 * Half-space walls: thin walls (a steel tank with air outside) vibrate as plates at low frequencies; not modelled.

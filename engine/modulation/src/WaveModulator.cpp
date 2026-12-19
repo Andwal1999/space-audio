@@ -16,6 +16,27 @@ constexpr float kDelayFollowS = 0.004f;
 constexpr float kStageSmoothingS = 0.001f;
 
 inline float dbToGain(float db) { return std::pow(10.0f, db / 20.0f); }
+
+/** Release time of the |m| peak follower used for the level compensation. */
+constexpr float kPeakReleaseS = 10.0f;
+
+/** Modified Bessel function I0 (power series; x <= 12 here, 40 terms are far more than enough). */
+float besselI0(float x) {
+    const double q = 0.25 * static_cast<double>(x) * x;
+    double term = 1.0, sum = 1.0;
+    for (int k = 1; k < 40 && term > 1e-12 * sum; ++k) { term *= q / (static_cast<double>(k) * k); sum += term; }
+    return static_cast<float>(sum);
+}
+
+/**
+ * Level modulation of +-D dB (D = depth * peak |m|) raises the mean power: for a sinusoidal m the
+ * mean of 10^(D m / 10) is I0(D ln10 / 10). Dividing the gain by its square root keeps the average
+ * loudness of the reverb when the generator is switched on (exact for sine-like waves, close for the others).
+ */
+float levelCompensation(float depthDb, float peak) {
+    const float a = std::fabs(depthDb) * std::min(peak, 1.0f) * 0.2302585f; // ln(10) / 10
+    return 1.0f / std::sqrt(besselI0(a));
+}
 } // namespace
 
 void WaveModulator::prepare(double sampleRate, int block) {
@@ -40,6 +61,7 @@ void WaveModulator::reset() {
     active = settings.enabled;
     toNextControl = 0;
     mCurrent = mIncrement = mTargetLast = 0.0f;
+    mPeak = 0.0f;
     wetGain = shelfGain = width = panL = panR = Stage{1.0f, 0.0f, 1.0f};
     delayTarget = delayNow = 0.0f;
     shelfStateL = shelfStateR = 0.0f;
@@ -78,7 +100,10 @@ void WaveModulator::controlStep() {
     mIncrement = (m - mCurrent) * inv;
 
     auto aim = [inv](Stage& s, float target) { s.increment = (target - s.current) * inv; };
-    aim(wetGain, dbToGain(depths.wetDb * m));
+    // Switched off, the waves fade out: the compensation follows them back to 1 quickly (no step at the end).
+    const float release = std::exp(-dtc / (settings.enabled ? kPeakReleaseS : kDepthSmoothingS));
+    mPeak = std::max(std::fabs(m), mPeak * release);
+    aim(wetGain, dbToGain(depths.wetDb * m) * levelCompensation(depths.wetDb, mPeak));
     aim(shelfGain, dbToGain(depths.brightnessDb * m));
     aim(width, std::clamp(1.0f + depths.width * m, 0.0f, 2.0f));
     const float p = std::clamp(depths.pan * m, -1.0f, 1.0f);

@@ -12,6 +12,7 @@ SpaceReverbProcessor::SpaceReverbProcessor()
       state(*this, nullptr, "SPACE_REVERB", createParameterLayout()),
       worker(*this) {
     for (const auto& id : sceneParameterIds()) state.addParameterListener(id, this);
+    presets.onBeforeApply = [this] { worker.markPresetChange(); };
     inputEqRefs.bind(state, eq::Target::Input);
     reverbEqRefs.bind(state, eq::Target::Reverb);
     worker.startThread(juce::Thread::Priority::normal); // low priority starved the simulation under DAW load
@@ -25,6 +26,7 @@ SpaceReverbProcessor::~SpaceReverbProcessor() {
     delete current;
     delete previous;
     delete incoming;
+    delete ringing;
 }
 
 bool SpaceReverbProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
@@ -36,7 +38,10 @@ bool SpaceReverbProcessor::isBusesLayoutSupported(const BusesLayout& layouts) co
 
 void SpaceReverbProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     maxBlock = juce::jmax(1, samplesPerBlock);
-    for (auto* v : {&mono, &wetL, &wetR, &prevL, &prevR}) v->assign(static_cast<std::size_t>(maxBlock), 0.0f);
+    for (auto* v : {&mono, &wetL, &wetR, &prevL, &prevR, &inNew, &inOld, &ringL, &ringR, &zeros}) v->assign(static_cast<std::size_t>(maxBlock), 0.0f);
+    spillLen = juce::jmax(1, static_cast<int>(0.08 * sampleRate)); // 80 ms input crossfade on a preset change
+    spillEnd = 0;
+    delete ringing; ringing = nullptr; ringRemaining = 0; ringingActive = false;
     catchIn.assign(static_cast<std::size_t>(juce::jmax(256, maxBlock)), 0.0f);
     catchOut.assign(catchIn.size(), 0.0f);
     dryGain.reset(sampleRate, 0.05);
@@ -90,7 +95,21 @@ void SpaceReverbProcessor::submitConvolvers(std::unique_ptr<space::render::Convo
 }
 
 void SpaceReverbProcessor::readHistory(std::int64_t from, std::int64_t to, float* dst) const {
-    for (std::int64_t i = from; i < to; ++i) *dst++ = i < 0 ? 0.0f : ring[static_cast<std::size_t>(i) & ringMask];
+    // The input before the last spill-over belongs to the old space (still ringing out on its own): a new
+    // set is primed only with what the current space has heard, faded in exactly as the live input was.
+    const auto at = spillAt.load(std::memory_order_acquire);
+    for (std::int64_t i = from; i < to; ++i) {
+        const float x = i < 0 ? 0.0f : ring[static_cast<std::size_t>(i) & ringMask];
+        *dst++ = x * spillGain(i, at);
+    }
+}
+
+void SpaceReverbProcessor::submitSpillover(std::unique_ptr<space::render::ConvolverSet> set) {
+    set->spillover = true;
+    set->fedUpTo = -1;
+    // Until the audio thread has taken it, a set primed meanwhile must not hear the old input either.
+    spillAt.store(kSpillPending, std::memory_order_release);
+    submitConvolvers(std::move(set));
 }
 
 void SpaceReverbProcessor::feedFromHistory(space::render::ConvolverSet& set, std::int64_t to, float* scratchIn, float* scratchOut,
@@ -103,11 +122,11 @@ void SpaceReverbProcessor::feedFromHistory(space::render::ConvolverSet& set, std
     }
 }
 
-void SpaceReverbProcessor::primeAndSubmit(std::unique_ptr<space::render::ConvolverSet> set, const std::function<bool()>& shouldStop) {
-    if (set->silent || set->channels.empty()) { submitConvolvers(std::move(set)); return; }
+bool SpaceReverbProcessor::primeAndSubmit(std::unique_ptr<space::render::ConvolverSet> set, const std::function<bool()>& shouldStop) {
+    if (set->silent || set->channels.empty()) { submitConvolvers(std::move(set)); return true; }
     {
         const std::lock_guard<std::mutex> lock(ringLock);
-        if (ring.empty()) { submitConvolvers(std::move(set)); return; }
+        if (ring.empty()) { submitConvolvers(std::move(set)); return true; }
         // 1. The history that determines the state: IR length + pipeline (cheap: older samples only
         //    fill the frequency-domain delay lines).
         std::size_t len = 0;
@@ -134,11 +153,13 @@ void SpaceReverbProcessor::primeAndSubmit(std::unique_ptr<space::render::Convolv
             const auto w = written.load(std::memory_order_acquire);
             const auto now = juce::Time::getMillisecondCounterHiRes();
             if (w != lastWritten) { lastWritten = w; lastMove = now; }
-            if (now - lastMove > 100.0 || shouldStop()) break;
+            if (shouldStop()) return false; // stale (newer settings arrived) or shutting down: dropped
+            if (now - lastMove > 100.0) break;
             juce::Thread::sleep(1);
         }
     }
     submitConvolvers(std::move(set));
+    return true;
 }
 
 void SpaceReverbProcessor::publishVisualSnapshot(VisualSnapshotPtr s) {
@@ -182,7 +203,25 @@ void SpaceReverbProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     // shortly before), then crossfades in. Only one set is caught up / faded at a time.
     if (previous == nullptr && incoming == nullptr)
         if (auto* next = pending.exchange(nullptr)) {
-            if (next->silent || next->channels.empty() || next->fedUpTo < 0) { previous = current; current = next; fadePos = 0; }
+            if (next->spillover) {
+                // A new space: the current one rings out (its input fades to zero), the new one starts now
+                // (its input fades in). A set still ringing from an earlier switch fades out quickly.
+                if (ringing != nullptr) { previous = ringing; fadePos = 0; previousMuted = true; }
+                ringing = current;
+                ringRemaining = spillLen;
+                if (ringing != nullptr)
+                    for (const auto& c : ringing->channels) ringRemaining = std::max<std::int64_t>(ringRemaining, static_cast<std::int64_t>(c->primeLength()) + spillLen);
+                // The old space keeps hearing the input until the new one's first sound (its direct sound, later
+                // in a larger room) has arrived: otherwise the reverb would drop out for that time of flight.
+                const auto now = written.load(std::memory_order_relaxed);
+                const auto delay = ringing != nullptr ? std::max<std::int64_t>(0, next->onsetSamples - ringing->onsetSamples) : 0;
+                spillOldAt = now + std::min<std::int64_t>(delay, static_cast<std::int64_t>(getSampleRate()));
+                spillEnd = spillOldAt + spillLen;
+                ringRemaining += spillOldAt - now;
+                current = next;
+                spillAt.store(now, std::memory_order_release);
+                ++setsTakenOver;
+            } else if (next->silent || next->channels.empty() || next->fedUpTo < 0) { previous = current; current = next; fadePos = 0; previousMuted = false; ++setsTakenOver; }
             else incoming = next;
         }
     // Input equalizer: in place on the input channels, so the dry path and the reverb feed both hear it.
@@ -218,24 +257,59 @@ void SpaceReverbProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             const auto budget = isNonRealtime() ? lag : static_cast<std::int64_t>(2 * n);
             if (lag > static_cast<std::int64_t>(ring.size()) - 2 * maxBlock) incoming->fedUpTo = at; // history lost: accept
             else feedFromHistory(*incoming, incoming->fedUpTo + std::min(lag, budget), catchIn.data(), catchOut.data(), catchIn.size());
-            if (incoming->fedUpTo == at) { previous = current; current = incoming; incoming = nullptr; fadePos = 0; }
+            if (incoming->fedUpTo == at) { previous = current; current = incoming; incoming = nullptr; fadePos = 0; previousMuted = false; ++setsTakenOver; }
         }
         if (!ring.empty()) {
             for (int i = 0; i < n; ++i) ring[static_cast<std::size_t>(at + i) & ringMask] = mono[static_cast<std::size_t>(i)];
             written.store(at + n, std::memory_order_release);
         }
         if (current != nullptr) current->fedUpTo = at + n;
-        renderWet(current, mono.data(), wetL.data(), wetR.data(), n);
+        const float* newIn = mono.data();
+        if (at < spillEnd) {
+            // Input crossfade of a spill-over: the new space hears the input fade in, the old one fade out
+            // (delayed by the difference of their first arrivals).
+            const auto newAt = spillAt.load(std::memory_order_relaxed);
+            for (int i = 0; i < n; ++i) {
+                const float x = mono[static_cast<std::size_t>(i)];
+                inNew[static_cast<std::size_t>(i)] = spillGain(at + i, newAt) * x;
+                inOld[static_cast<std::size_t>(i)] = (1.0f - spillGain(at + i, spillOldAt)) * x;
+            }
+            newIn = inNew.data();
+        } else if (ringing != nullptr) {
+            std::fill(inOld.begin(), inOld.begin() + n, 0.0f);
+        }
+        renderWet(current, newIn, wetL.data(), wetR.data(), n);
         const bool fading = previous != nullptr && fadePos < fadeLen;
-        if (fading) renderWet(previous, mono.data(), prevL.data(), prevR.data(), n);
+        // A set replaced while it was ringing out after a spill-over gets no more input (its input already faded out).
+        if (fading) renderWet(previous, previousMuted ? zeros.data() : mono.data(), prevL.data(), prevR.data(), n);
 
         if (fading) {
             for (int i = 0; i < n; ++i) {
                 const float t = fadePos < fadeLen ? static_cast<float>(fadePos) / static_cast<float>(fadeLen) : 1.0f;
                 const float gNew = 0.5f - 0.5f * std::cos(juce::MathConstants<float>::pi * t);
-                wetL[i] = gNew * wetL[i] + (1.0f - gNew) * prevL[i];
-                wetR[i] = gNew * wetR[i] + (1.0f - gNew) * prevR[i];
+                if (previousMuted) {
+                    // An earlier tail cut short by a second preset change: it fades out on its own, on top of
+                    // the current space and the tail ringing out now (never a crossfade against them).
+                    wetL[i] += (1.0f - gNew) * prevL[i];
+                    wetR[i] += (1.0f - gNew) * prevR[i];
+                } else {
+                    wetL[i] = gNew * wetL[i] + (1.0f - gNew) * prevL[i];
+                    wetR[i] = gNew * wetR[i] + (1.0f - gNew) * prevR[i];
+                }
                 ++fadePos;
+            }
+        }
+        if (ringing != nullptr) {
+            // The old space rings out with nothing more fed in, to the end of its impulse response. Added after the
+            // crossfade above: a quality upgrade of the new space (draft -> full) must not fade the old tail.
+            renderWet(ringing, inOld.data(), ringL.data(), ringR.data(), n);
+            for (int i = 0; i < n; ++i) { wetL[i] += ringL[i]; wetR[i] += ringR[i]; }
+            ringRemaining -= n;
+            if (ringRemaining <= 0) {
+                for (auto& slot : retired) {
+                    space::render::ConvolverSet* expected = nullptr;
+                    if (slot.compare_exchange_strong(expected, ringing)) { ringing = nullptr; break; }
+                }
             }
         }
         // Reverb equalizer: on the wet signal only, before the wet level.
@@ -262,6 +336,7 @@ void SpaceReverbProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     }
     for (int c = 2; c < numOut; ++c) buffer.clear(c, 0, total);
     readyForNext.store(previous == nullptr && incoming == nullptr);
+    ringingActive.store(ringing != nullptr, std::memory_order_relaxed);
     waveStateOut.publish(waves.generatorState());
     waveReadoutOut.publish(waves.readout());
 }
@@ -272,7 +347,7 @@ void SpaceReverbProcessor::getStateInformation(juce::MemoryBlock& destData) {
 
 void SpaceReverbProcessor::setStateInformation(const void* data, int sizeInBytes) {
     if (auto xml = getXmlFromBinary(data, sizeInBytes))
-        if (xml->hasTagName(state.state.getType())) state.replaceState(juce::ValueTree::fromXml(*xml));
+        if (xml->hasTagName(state.state.getType())) { worker.markPresetChange(); state.replaceState(juce::ValueTree::fromXml(*xml)); }
     worker.markDirty();
 }
 

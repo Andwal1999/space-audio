@@ -39,6 +39,10 @@ juce::NormalisableRange<float> logRange(float lo, float hi) {
 }
 
 struct SourceDefaults { bool on; WaveType type; float freq, amp, speed, x, y; };
+// Defaults (audit 2026-12, docs/reports/audit-2026-12.md): with the earlier ones (probe 0.9 from source 1,
+// damping 20 %, level 4 dB, position 30 %) the wave at the probe reached only +-0.28 and switching the
+// generator on changed the default mix by 0.6 dB peak-to-peak, below the just-noticeable level change.
+// Now: probe 0.6 from source 1, damping 10 %, level 8 dB, colour 3 dB, width 30 %, position 50 %.
 const SourceDefaults kDefaults[kMaxWaveSources] = {
     {true, WaveType::Circular, 0.5f, 80.0f, 0.5f, -0.55f, 0.0f},
     {false, WaveType::Ripple, 1.2f, 70.0f, 0.6f, 0.5f, 0.55f},
@@ -54,16 +58,16 @@ void addWaveParameters(juce::AudioProcessorValueTreeState::ParameterLayout& layo
     auto pos = NormalisableRange<float>(-1.0f, 1.0f, 0.001f);
     group->addChild(std::make_unique<AudioParameterBool>(ParameterID{wpid::enabled, 1}, i18n::tr(wpid::enabled), false));
     group->addChild(std::make_unique<AudioParameterChoice>(ParameterID{wpid::mix, 1}, i18n::tr(wpid::mix), waveMixNames(), 0));
-    group->addChild(std::make_unique<AudioParameterFloat>(ParameterID{wpid::probeX, 1}, i18n::tr(wpid::probeX), pos, 0.35f));
-    group->addChild(std::make_unique<AudioParameterFloat>(ParameterID{wpid::probeY, 1}, i18n::tr(wpid::probeY), pos, -0.1f));
+    group->addChild(std::make_unique<AudioParameterFloat>(ParameterID{wpid::probeX, 1}, i18n::tr(wpid::probeX), pos, 0.05f));
+    group->addChild(std::make_unique<AudioParameterFloat>(ParameterID{wpid::probeY, 1}, i18n::tr(wpid::probeY), pos, -0.05f));
     group->addChild(std::make_unique<AudioParameterFloat>(ParameterID{wpid::modWet, 1}, i18n::tr(wpid::modWet),
-        NormalisableRange<float>(-24.0f, 24.0f, 0.1f), 4.0f, AudioParameterFloatAttributes().withLabel("dB")));
+        NormalisableRange<float>(-24.0f, 24.0f, 0.1f), 8.0f, AudioParameterFloatAttributes().withLabel("dB")));
     group->addChild(std::make_unique<AudioParameterFloat>(ParameterID{wpid::modBrightness, 1}, i18n::tr(wpid::modBrightness),
-        NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 0.0f, AudioParameterFloatAttributes().withLabel("dB")));
+        NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 3.0f, AudioParameterFloatAttributes().withLabel("dB")));
     group->addChild(std::make_unique<AudioParameterFloat>(ParameterID{wpid::modWidth, 1}, i18n::tr(wpid::modWidth),
-        NormalisableRange<float>(-100.0f, 100.0f, 1.0f), 0.0f, pct));
-    group->addChild(std::make_unique<AudioParameterFloat>(ParameterID{wpid::modPan, 1}, i18n::tr(wpid::modPan),
         NormalisableRange<float>(-100.0f, 100.0f, 1.0f), 30.0f, pct));
+    group->addChild(std::make_unique<AudioParameterFloat>(ParameterID{wpid::modPan, 1}, i18n::tr(wpid::modPan),
+        NormalisableRange<float>(-100.0f, 100.0f, 1.0f), 50.0f, pct));
     group->addChild(std::make_unique<AudioParameterFloat>(ParameterID{wpid::modDelay, 1}, i18n::tr(wpid::modDelay),
         NormalisableRange<float>(0.0f, WaveModulator::kMaxDelayMs, 0.1f, 0.6f), 0.0f, AudioParameterFloatAttributes().withLabel("ms")));
 
@@ -80,7 +84,7 @@ void addWaveParameters(juce::AudioProcessorValueTreeState::ParameterLayout& layo
             AudioParameterFloatAttributes().withLabel(i18n::tr("wave.unit.speed"))));
         sub->addChild(std::make_unique<AudioParameterFloat>(id("phase"), name("phase"), NormalisableRange<float>(0.0f, 360.0f, 0.1f), 0.0f,
             AudioParameterFloatAttributes().withLabel(juce::String::fromUTF8("°"))));
-        sub->addChild(std::make_unique<AudioParameterFloat>(id("damping"), name("damping"), NormalisableRange<float>(0.0f, 100.0f, 0.1f), 20.0f, pct));
+        sub->addChild(std::make_unique<AudioParameterFloat>(id("damping"), name("damping"), NormalisableRange<float>(0.0f, 100.0f, 0.1f), 10.0f, pct));
         sub->addChild(std::make_unique<AudioParameterFloat>(id("turbulence"), name("turbulence"), NormalisableRange<float>(0.0f, 100.0f, 0.1f), 0.0f, pct));
         sub->addChild(std::make_unique<AudioParameterFloat>(id("x"), name("x"), pos, d.x));
         sub->addChild(std::make_unique<AudioParameterFloat>(id("y"), name("y"), pos, d.y));

@@ -95,7 +95,7 @@ double chooseMaxModeHz(const ShoeboxRoom& room, double c, const Crossover& xo, d
 std::vector<std::vector<double>> renderModalLowpass(const std::vector<DampedMode>& modes, const ShoeboxRoom& room,
                                                     const MediumProperties& medium, const Vec3& src,
                                                     const std::vector<Vec3>& receivers, double fs, std::size_t n,
-                                                    const Crossover& xo, int threads) {
+                                                    const Crossover& xo, int threads, const std::atomic<bool>* cancel) {
     const std::size_t R = receivers.size();
     std::vector<std::vector<double>> out(R, std::vector<double>(n, 0.0));
     if (modes.empty() || n == 0 || !medium.propagates) return out;
@@ -167,7 +167,7 @@ std::vector<std::vector<double>> renderModalLowpass(const std::vector<DampedMode
     const double dw = 2.0 * constants::pi * edge / static_cast<double>(kGrid);
     std::vector<cd> g1((kGrid + 2) * R, cd(0.0, 0.0)), g2((kGrid + 2) * R, cd(0.0, 0.0));
 
-    std::vector<std::vector<cd>> spec(R, std::vector<cd>(N, cd(0.0, 0.0)));
+    std::vector<std::vector<cd>> spec(R, std::vector<cd>(N / 2 + 1, cd(0.0, 0.0)));
     const std::size_t numBins = kEdge + 1;
     auto gridWork = [&](std::size_t j0, std::size_t j1) {
         for (std::size_t j = j0; j < j1; ++j) accumulate(split, M, static_cast<double>(j) * dw, &g1[j * R], &g2[j * R]);
@@ -175,6 +175,7 @@ std::vector<std::vector<double>> renderModalLowpass(const std::vector<DampedMode
     auto binWork = [&](std::size_t k0, std::size_t k1) {
         std::vector<cd> s1(R), s2(R);
         for (std::size_t k = k0; k < k1; ++k) {
+            if ((k & 255u) == 0 && cancel != nullptr && cancel->load(std::memory_order_relaxed)) return;
             const double f = static_cast<double>(k) * fs / static_cast<double>(N);
             const double g = xo.low(f);
             if (g <= 0.0) continue;
@@ -211,9 +212,7 @@ std::vector<std::vector<double>> renderModalLowpass(const std::vector<DampedMode
     for (std::size_t r = 0; r < R; ++r) {
         auto& X = spec[r];
         X[0] = cd(X[0].real(), 0.0);
-        for (std::size_t k = 1; k <= kEdge && k < N / 2; ++k) X[N - k] = std::conj(X[k]);
-        fft(X, true);
-        for (std::size_t j = 0; j < n; ++j) out[r][j] = X[j].real();
+        out[r] = realInverseFft(X, N, n); // the bins above the edge are zero; the negative half is implied
     }
     return out;
 }
@@ -221,18 +220,9 @@ std::vector<std::vector<double>> renderModalLowpass(const std::vector<DampedMode
 std::vector<double> highPass(const std::vector<double>& x, double fs, const Crossover& xo) {
     if (x.empty()) return x;
     const std::size_t N = fftSizeFor(x.size());
-    std::vector<std::complex<double>> X(N);
-    for (std::size_t i = 0; i < x.size(); ++i) X[i] = x[i];
-    fft(X, false);
-    for (std::size_t k = 0; k <= N / 2; ++k) {
-        const double g = xo.high(static_cast<double>(k) * fs / static_cast<double>(N));
-        X[k] *= g;
-        if (k != 0 && k != N / 2) X[N - k] *= g;
-    }
-    fft(X, true);
-    std::vector<double> y(x.size());
-    for (std::size_t i = 0; i < x.size(); ++i) y[i] = X[i].real();
-    return y;
+    auto X = realFft(x, N);
+    for (std::size_t k = 0; k <= N / 2; ++k) X[k] *= xo.high(static_cast<double>(k) * fs / static_cast<double>(N));
+    return realInverseFft(X, N, x.size());
 }
 
 } // namespace space

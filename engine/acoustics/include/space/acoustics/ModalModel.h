@@ -3,6 +3,7 @@
 #include "space/core/Crossover.h"
 #include "space/physics/Medium.h"
 #include "space/physics/ShoeboxRoom.h"
+#include <atomic>
 #include <vector>
 
 namespace space {
@@ -62,7 +63,7 @@ double expectedModeCount(const ShoeboxRoom& room, double speedOfSound, double f)
 std::vector<std::vector<double>> renderModalLowpass(const std::vector<DampedMode>& modes, const ShoeboxRoom& room,
                                                     const MediumProperties& medium, const Vec3& src,
                                                     const std::vector<Vec3>& receivers, double fs, std::size_t n,
-                                                    const Crossover& xo, int threads = 0);
+                                                    const Crossover& xo, int threads = 0, const std::atomic<bool>* cancel = nullptr);
 
 /**
  * Highest mode frequency to include for a crossover: as high as a fixed computation budget allows,

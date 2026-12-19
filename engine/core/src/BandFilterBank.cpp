@@ -44,27 +44,16 @@ static std::shared_ptr<const std::array<std::vector<double>, kNumBands>> masks(s
     return slot;
 }
 
-static std::vector<std::complex<double>> spectrum(const std::vector<double>& x, std::size_t n) {
-    std::vector<std::complex<double>> X(n);
-    for (std::size_t i = 0; i < x.size(); ++i) X[i] = x[i];
-    fft(X, false);
-    return X;
-}
+// Spectrum of the real signal x zero-padded to n points: bins 0..n/2 (real FFT).
+static std::vector<std::complex<double>> spectrum(const std::vector<double>& x, std::size_t n) { return realFft(x, n); }
 
-static std::vector<double> applyMask(const std::vector<std::complex<double>>& X, std::size_t b,
+static std::vector<double> applyMask(const std::vector<std::complex<double>>& X, std::size_t n, std::size_t b,
                                      double sampleRate, std::size_t outLen, double w) {
-    const std::size_t n = X.size();
     const auto m = masks(n, sampleRate, w);
     const auto& g = (*m)[b];
-    std::vector<std::complex<double>> Y(n);
-    for (std::size_t k = 0; k <= n / 2; ++k) {
-        Y[k] = X[k] * g[k];
-        if (k != 0 && k != n / 2) Y[n - k] = X[n - k] * g[k];
-    }
-    fft(Y, true);
-    std::vector<double> y(outLen);
-    for (std::size_t i = 0; i < outLen; ++i) y[i] = Y[i].real();
-    return y;
+    std::vector<std::complex<double>> Y(X.size());
+    for (std::size_t k = 0; k < X.size(); ++k) Y[k] = X[k] * g[k];
+    return realInverseFft(Y, n, outLen);
 }
 
 // Zero-phase filtering is non-causal: ringing before t=0 would wrap to the end of the
@@ -73,14 +62,16 @@ static std::size_t paddedSize(std::size_t len) { return nextPowerOfTwo(2 * len +
 
 std::array<std::vector<double>, kNumBands> BandFilterBank::split(const std::vector<double>& x, double sampleRate, double w) {
     std::array<std::vector<double>, kNumBands> out;
-    const auto X = spectrum(x, paddedSize(x.size()));
-    for (std::size_t b = 0; b < kNumBands; ++b) out[b] = applyMask(X, b, sampleRate, x.size(), w);
+    const std::size_t n = paddedSize(x.size());
+    const auto X = spectrum(x, n);
+    for (std::size_t b = 0; b < kNumBands; ++b) out[b] = applyMask(X, n, b, sampleRate, x.size(), w);
     return out;
 }
 
 std::vector<double> BandFilterBank::filterBand(const std::vector<double>& x, std::size_t b, double sampleRate, double w) {
-    const auto X = spectrum(x, paddedSize(x.size()));
-    return applyMask(X, b, sampleRate, x.size(), w);
+    const std::size_t n = paddedSize(x.size());
+    const auto X = spectrum(x, n);
+    return applyMask(X, n, b, sampleRate, x.size(), w);
 }
 
 std::vector<double> BandFilterBank::combineBands(const std::array<std::vector<double>, kNumBands>& perBand,
@@ -91,22 +82,17 @@ std::vector<double> BandFilterBank::combineBands(const std::array<std::vector<do
     if (len == 0) return y;
     const std::size_t n = paddedSize(len);
     const auto m = masks(n, sampleRate, w);
-    std::vector<std::complex<double>> sum(n);
+    std::vector<std::complex<double>> sum(n / 2 + 1);
     bool any = false;
     for (std::size_t b = 0; b < kNumBands; ++b) {
         if (perBand[b].empty()) continue;
         const auto X = spectrum(perBand[b], n);
         const auto& g = (*m)[b];
-        for (std::size_t k = 0; k <= n / 2; ++k) {
-            sum[k] += X[k] * g[k];
-            if (k != 0 && k != n / 2) sum[n - k] += X[n - k] * g[k];
-        }
+        for (std::size_t k = 0; k <= n / 2; ++k) sum[k] += X[k] * g[k];
         any = true;
     }
     if (!any) return y;
-    fft(sum, true);
-    for (std::size_t i = 0; i < len; ++i) y[i] = sum[i].real();
-    return y;
+    return realInverseFft(sum, n, len);
 }
 
 double BandFilterBank::whiteNoiseEnergyFraction(std::size_t b, double sampleRate, double w) {

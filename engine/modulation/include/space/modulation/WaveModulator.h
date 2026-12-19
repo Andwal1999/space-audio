@@ -84,6 +84,8 @@ private:
     // Per-sample stage values of the current chunk (filled by processInput, used by processWet).
     std::vector<float> wetBuf, shelfBuf, widthBuf, panLBuf, panRBuf;
     float mTargetLast = 0.0f;
+    /** Slow peak follower of |m| (instant attack, ~10 s release): sets the level compensation below. */
+    float mPeak = 0.0f;
 };
 
 /**
