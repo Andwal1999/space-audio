@@ -254,14 +254,17 @@ jobs:
         run: cmake --preset macos-universal -DSPACE_BUILD_PLUGIN=ON
       - name: Build
         run: cmake --build build/macos-universal -j
+      # A failed test still fails the job; the later checks run anyway so one run reports everything.
       - name: Engine tests
         run: ctest --test-dir build/macos-universal --output-on-failure
       - name: Plugin smoke test and preset library check
+        if: ${{ !cancelled() }}
         run: |
           B=build/macos-universal/products/space_reverb
           $B/SpaceReverbSmokeTest_artefacts/Release/SpaceReverbSmokeTest
           $B/SpaceReverbPresetRender_artefacts/Release/SpaceReverbPresetRender --check
       - name: Plugin quality, Liquid Wave and equalizer tests (quick)
+        if: ${{ !cancelled() }}
         run: |
           B=build/macos-universal/products/space_reverb
           $B/SpaceReverbQualityTest_artefacts/Release/SpaceReverbQualityTest --quick
@@ -271,13 +274,16 @@ jobs:
         continue-on-error: true
         run: build/macos-universal/products/space_reverb/SpaceReverbEditorSnapshot_artefacts/Release/SpaceReverbEditorSnapshot screenshots
       - name: User manual (HTML)
+        if: ${{ !cancelled() }}
         run: |
           python3 -m venv .venv && .venv/bin/pip install --quiet markdown
           V=$(sed -n 's/^project(SPACE VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           .venv/bin/python tools/docs/build_manual.py build/manual/instrukcja.html --version "$V"
       - name: Installer (.pkg)
+        if: ${{ !cancelled() }}
         run: tools/release/package_macos.sh build/macos-universal build/manual/instrukcja.html build/macos-package
       - name: Installer test (install, check files and architectures)
+        if: ${{ !cancelled() }}
         run: |
           sudo installer -pkg build/macos-package/SPACE-REVERB-*-macos.pkg -target /
           for f in "/Library/Audio/Plug-Ins/VST3/SPACE REVERB.vst3" "/Library/Audio/Plug-Ins/Components/SPACE REVERB.component" \
@@ -288,6 +294,7 @@ jobs:
           lipo -info "/Library/Audio/Plug-Ins/Components/SPACE REVERB.component/Contents/MacOS/SPACE REVERB" | grep -q "x86_64 arm64\|arm64 x86_64"
           lipo -info "/Applications/SPACE REVERB.app/Contents/MacOS/SPACE REVERB"
       - name: auval (Audio Unit validation, installed plugin)
+        if: ${{ !cancelled() }}
         run: |
           killall -9 AudioComponentRegistrar 2>/dev/null || true
           sleep 2
@@ -295,6 +302,7 @@ jobs:
           auval -strict -v aufx SpRv Spce | tee auval.log
           grep -q "AU VALIDATION SUCCEEDED" auval.log
       - name: pluginval (strictness 5, VST3 and AU)
+        if: ${{ !cancelled() }}
         run: |
           curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
           unzip -q pluginval.zip -d pluginval
@@ -302,6 +310,7 @@ jobs:
           $PV --strictness-level 5 --skip-gui-tests --validate "/Library/Audio/Plug-Ins/VST3/SPACE REVERB.vst3"
           $PV --strictness-level 5 --skip-gui-tests --validate "/Library/Audio/Plug-Ins/Components/SPACE REVERB.component"
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: SPACE-REVERB-macos
           path: |
