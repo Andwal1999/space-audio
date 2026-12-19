@@ -356,7 +356,12 @@ TEST_CASE("Each modulation target follows the wave with the set depth", "[wave][
             }, 512);
         CHECK(hi.m > 0.8f);
         CHECK(lo.m < -0.8f);
-        if (std::string(c.name) == "wet") { CHECK(hi.wetDb == Approx(6.0f * hi.m).margin(0.2)); CHECK(lo.wetDb == Approx(6.0f * lo.m).margin(0.2)); }
+        if (std::string(c.name) == "wet") {
+            // +-6 dB around a fixed offset that keeps the mean power of the reverb (audit 2026-12):
+            // for a sinusoidal wave of peak |m| ~ 1 the offset is -10 log10 I0(6 ln10 / 10) = -1.73 dB.
+            CHECK(hi.wetDb - lo.wetDb == Approx(6.0f * (hi.m - lo.m)).margin(0.3));
+            CHECK(0.5f * (hi.wetDb + lo.wetDb) == Approx(-1.73f).margin(0.15));
+        }
         if (std::string(c.name) == "brightness") CHECK(hi.brightnessDb == Approx(9.0f * hi.m).margin(0.3));
         if (std::string(c.name) == "width") { CHECK(hi.width == Approx(1.0f + hi.m).margin(0.05)); CHECK(lo.width == Approx(1.0f + lo.m).margin(0.05)); }
         if (std::string(c.name) == "pan") { CHECK(hi.pan == Approx(hi.m).margin(0.05)); CHECK(lo.pan == Approx(lo.m).margin(0.05)); }

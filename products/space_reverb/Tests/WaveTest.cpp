@@ -432,8 +432,10 @@ void testBypassDryWet() {
     setParam(*p, pid::wet, -6.0f);
     setParam(*p, pid::dry, -60.0f);
     setupWaves(*p, 1, 1.0f);
-    setParam(*p, wpid::modWet, 4.0f);   // default depth
-    setParam(*p, wpid::modPan, 30.0f);  // default depth
+    setParam(*p, wpid::modWet, 8.0f);         // default depths (audit 2026-12)
+    setParam(*p, wpid::modBrightness, 3.0f);
+    setParam(*p, wpid::modWidth, 30.0f);
+    setParam(*p, wpid::modPan, 50.0f);
     const auto xl = pinkNoise(fs, quick ? 10.0 : 30.0, 0.5f, 22);
     run(*p, pinkNoise(fs, 1.0, 0.5f, 23), block);
     const auto on = run(*p, xl, block);
@@ -442,7 +444,7 @@ void testBypassDryWet() {
     const auto off = run(*p, xl, block);
     const double lOn = db20(rms(on[0], 0, on[0].size()) + rms(on[1], 0, on[1].size()));
     const double lOff = db20(rms(off[0], 0, off[0].size()) + rms(off[1], 0, off[1].size()));
-    metric("domyślne głębokości (poziom ±4 dB, położenie 30 %): średni poziom pogłosu z falami - bez [dB]", lOn - lOff, "dB");
+    metric("domyślne głębokości (poziom ±8 dB, jasność ±3 dB, szerokość 30 %, położenie 50 %): średni poziom pogłosu z falami - bez [dB]", lOn - lOff, "dB");
     check(std::abs(lOn - lOff) < 1.0, "włączenie / wyłączenie generatora nie zmienia średniej głośności (< 1 dB)");
 }
 

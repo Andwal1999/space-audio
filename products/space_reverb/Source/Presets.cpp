@@ -126,6 +126,7 @@ bool PresetManager::isKnownValue(const juce::String& id, const juce::var& v) con
 }
 
 void PresetManager::apply(const Preset& preset) {
+    if (onBeforeApply) onBeforeApply();
     for (auto* base : state.processor.getParameters()) {
         auto* p = dynamic_cast<juce::RangedAudioParameter*>(base);
         if (p == nullptr || !isPresetParameter(p->getParameterID())) continue;

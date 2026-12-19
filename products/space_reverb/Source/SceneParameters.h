@@ -37,6 +37,9 @@ inline constexpr const char* liquid = "liquid";                       ///< 0 = n
 inline constexpr const char* liquidTemperature = "liquid_temperature"; ///< % of the liquid range, 50 = typical
 inline constexpr const char* salinity = "salinity";                   ///< PSU (g/kg), sea water only
 inline constexpr const char* freeSurface = "free_surface";            ///< bool, ceiling = free surface of the liquid
+/** % of the room height filled with the liquid; 100 = the whole room (as before). Below 100 the gas selected in
+ *  "medium" fills the rest: source and listener can be under, above or on both sides of the surface. */
+inline constexpr const char* liquidDepth = "liquid_depth";
 inline constexpr const char* srcX = "source_x";
 inline constexpr const char* srcY = "source_y";
 inline constexpr const char* srcZ = "source_z";

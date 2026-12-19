@@ -92,7 +92,7 @@ ControlPanel::ControlPanel(SpaceReverbProcessor& p) : processor(p) {
                            {pid::wallRight, true}, {pid::floorMat, false}, {pid::ceiling, false},
                            {pid::customThickness, true}, {pid::customFlow, true}, {pid::customGap, true}}, "help.materials.note"},
         {"tab.medium", {{pid::medium, false}, {pid::admixture, true}, {pid::admixtureFraction, true}, {pid::temperature, false},
-                        {pid::humidity, true}, {pid::liquid, false}, {pid::liquidTemperature, false}, {pid::salinity, false},
+                        {pid::humidity, true}, {pid::liquid, false}, {pid::liquidDepth, false}, {pid::liquidTemperature, false}, {pid::salinity, false},
                         {pid::freeSurface, false}, {pid::pressure, true}}, "help.medium.note"},
         {"tab.source", {{pid::srcX, false}, {pid::srcY, false}, {pid::srcZ, true}}, nullptr},
         {"tab.listener", {{pid::lisX, false}, {pid::lisY, false}, {pid::lisZ, true}, {pid::spacing, true}}, nullptr},

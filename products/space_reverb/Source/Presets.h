@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <vector>
 
@@ -36,6 +37,8 @@ public:
 
     /** Message thread: set every preset parameter (missing ones to their default) and remember the name. */
     void apply(const Preset& p);
+    /** Called at the start of apply(), before any parameter changes (the processor: spill-over hand-over). */
+    std::function<void()> onBeforeApply;
     /** The current parameter values as a preset (all preset parameters). */
     Preset capture(const juce::String& name) const;
     /** Write a user preset (overwrites a file of the same name). Returns the error text, empty on success. */

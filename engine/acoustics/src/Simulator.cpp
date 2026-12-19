@@ -1,6 +1,7 @@
 #include "space/acoustics/Simulator.h"
 #include "space/acoustics/Analysis.h"
 #include "space/acoustics/LateSynthesis.h"
+#include "space/acoustics/LiquidLayer.h"
 #include "space/core/Constants.h"
 #include "space/materials/Resolve.h"
 #include "space/materials/MaterialModels.h"
@@ -30,6 +31,25 @@ double axialDecayBoundT60(const ShoeboxRoom& room, const MediumProperties& mediu
 }
 
 namespace {
+// Samples kept before the direct sound: the main part of the fractional-delay kernel (ImageSource.cpp; its
+// Blackman-windowed tails beyond 16 samples are below -70 dB) plus a raised-cosine edge: 0.67 ms at 48 kHz.
+constexpr int kCausalGuardSamples = 16;
+constexpr int kCausalEdgeSamples = 16;
+// Time after the last specular arrival kept for the ringing of the zero-phase band and crossover filters
+// (their transitions are 0.2-0.5 octave wide: at 31.5 Hz the ringing is below -150 dB after ~0.3 s).
+constexpr double kEarlyRingMarginS = 0.5;
+
+void causalWindowAt(std::vector<double>& v, double first) {
+    if (first <= 0.0) return;
+    const auto end = static_cast<std::size_t>(std::min(first, static_cast<double>(v.size())));
+    const std::size_t edge = std::min<std::size_t>(kCausalEdgeSamples, end);
+    for (std::size_t k = 0; k < end - edge; ++k) v[k] = 0.0;
+    for (std::size_t j = 0; j < edge; ++j) {
+        const double x = (static_cast<double>(j) + 0.5) / static_cast<double>(edge);
+        v[end - edge + j] *= 0.5 - 0.5 * std::cos(constants::pi * x);
+    }
+}
+
 // Decay rate of the end of the histogram: regression of log energy on time over the last 40 % (groups of
 // 5 %). Returns the slope (1/s, energy, < 0) and the fitted log power at the end, or slope 0 if unknown.
 std::pair<double, double> tailFit(const EnergyHistogram& h, std::size_t band) {
@@ -55,6 +75,10 @@ std::pair<double, double> tailFit(const EnergyHistogram& h, std::size_t band) {
     return {slope, (sy - slope * st) / m + slope * tEnd};
 }
 } // namespace
+
+void applyCausalWindow(std::vector<double>& v, double firstArrivalSample) {
+    causalWindowAt(v, firstArrivalSample - static_cast<double>(kCausalGuardSamples));
+}
 
 double energyBeyondEnd(const EnergyHistogram& h, std::size_t band) {
     // The energy still to come after the end is the integral of the fitted exponential.
@@ -126,10 +150,29 @@ ShoeboxRoom resolveRoom(const SceneDesc& scene, const MediumProperties& medium, 
         const double a = materials::model::parisAverage([&](double u) { return SurfaceMaterial::halfSpaceAbsorption(top.halfSpace, u); });
         top.absorption = filledBands(a);
     }
+    for (int k = 0; k < 6; ++k)
+        if (scene.fixedSurfaces[static_cast<std::size_t>(k)]) room.surfaces[k] = *scene.fixedSurfaces[static_cast<std::size_t>(k)];
     return room;
 }
 
 SimulationResult simulate(const SceneDesc& sceneIn) {
+    const auto& lay = sceneIn.liquidLayer;
+    if (lay.enabled) {
+        if (geometry::isRectangular(sceneIn.shape) && lay.depthM > 0.0 && lay.depthM < sceneIn.room.size.z)
+            return layer::simulate(sceneIn);
+        // Filled to the ceiling (or deeper): the whole room is liquid, with its surface at the ceiling.
+        SceneDesc full = sceneIn;
+        full.liquidLayer.enabled = false;
+        if (lay.depthM >= sceneIn.room.size.z) {
+            full.medium = lay.liquid;
+            full.medium.pressurePa = sceneIn.medium.pressurePa;
+            full.medium.freeSurface = true;
+        }
+        auto r = simulate(full);
+        if (!geometry::isRectangular(sceneIn.shape))
+            r.warnings.push_back("A liquid layer is simulated only in rectangular rooms; this shape is simulated without it.");
+        return r;
+    }
     const auto t0 = std::chrono::steady_clock::now();
     SimulationResult res;
     res.medium = computeMedium(sceneIn.medium);
@@ -212,6 +255,8 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         if (wallDistance(r.position) < radius)
             res.warnings.push_back("Receiver '" + r.name + "' is closer to a wall than the detector radius; late energy near it is less accurate.");
 
+    auto since = [](std::chrono::steady_clock::time_point a) { return std::chrono::duration<double>(std::chrono::steady_clock::now() - a).count(); };
+    auto tStage = std::chrono::steady_clock::now();
     std::vector<std::vector<Arrival>> curvedEchoes;
     auto trace = [&](double len) {
         curvedEchoes.clear();
@@ -219,7 +264,9 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         return mesh ? traceRaysMesh(scene, *mesh, res.medium, len, radius, sim.imageSourceOrder, &res.rayStats, &curvedEchoes)
                     : traceRays(scene, res.medium, len, radius, sim.imageSourceOrder, &res.rayStats);
     };
+    auto checkCancel = [&] { if (sim.cancelled()) throw SimulationCancelled(); };
     auto histograms = trace(traceLength);
+    checkCancel();
     if (automaticLength && !frozen) {
         // The diffuse-field bounds above can be far too short when the walls absorb strongly at some angles
         // and hardly at others (e.g. a liquid against walls with total reflection beyond the critical angle):
@@ -234,11 +281,13 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
             const double longer = t60 > 0.0 ? 1.2 * t60 + 0.1 : 2.0 * traceLength;
             traceLength = std::clamp(longer, 1.5 * traceLength, kMaxIrLengthS);
             histograms = trace(traceLength);
+            checkCancel();
         }
     }
     if (res.rayStats.lostRays > sim.rayCount / 1000)
         res.warnings.push_back("Some rays left the room mesh through numerical gaps; the late energy may be slightly low.");
 
+    res.stageTimes.trace = since(tStage);
     double length = traceLength;
     if (frozen) {
         // CREATIVE freeze: the diffuse tail holds its level from the freeze moment on.
@@ -263,18 +312,29 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
     auto renderReceiver = [&](std::size_t i) {
         const auto& r = scene.receivers[i];
         ReceiverResult& rr = res.receivers[i];
+        const auto tr0 = std::chrono::steady_clock::now();
         rr.name = r.name;
         rr.arrivals = mesh ? computeMeshImageSources(*mesh, scene.room.surfaces, res.medium, scene.source.position, r.position,
                                                      sim.imageSourceOrder)
                            : computeImageSources(scene.room, res.medium, scene.source.position, r.position, sim.imageSourceOrder);
+        // The specular arrivals end long before the response does (order 2-3: well under a second in all
+        // but enormous rooms): render them, and filter them later, only up to the last one plus a margin for
+        // the ringing of the zero-phase band and crossover filters; the rest is zero (resized at the end).
+        auto earlyLength = [&](const std::vector<Arrival>& a) {
+            double last = 0.0;
+            for (const auto& x : a) last = std::max(last, x.timeS);
+            return std::min(nGeo, static_cast<std::size_t>(std::ceil((last + kEarlyRingMarginS) * fs)));
+        };
         if (mesh && i < curvedEchoes.size()) {
             // Echoes from curved surfaces (ray-traced, coherent): rendered as impulses with the image sources.
             auto all = rr.arrivals;
             all.insert(all.end(), curvedEchoes[i].begin(), curvedEchoes[i].end());
-            rr.early = renderArrivals(all, fs, nGeo);
+            rr.early = renderArrivals(all, fs, earlyLength(all));
         } else {
-            rr.early = renderArrivals(rr.arrivals, fs, nGeo);
+            rr.early = renderArrivals(rr.arrivals, fs, earlyLength(rr.arrivals));
         }
+        if (i == 0) res.stageTimes.early = since(tr0);
+        const auto tr1 = std::chrono::steady_clock::now();
         rr.histogram = histograms[i];
         // Different seed per receiver: spaced microphones see decorrelated diffuse fields.
         // CREATIVE reflection density k: the density law 4 pi c^3 t^2 / V is multiplied by k, and for
@@ -282,12 +342,15 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         const double density = cre.enabled ? std::clamp(cre.reflectionDensity, 0.001, 100.0) : 1.0;
         rr.late = synthesizeLate(rr.histogram, fs, nGeo, res.volume / density, res.medium.speedOfSound.value,
                                  sim.seed * 7919u + i, 20000.0 * std::min(1.0, density));
+        if (i == 0) res.stageTimes.late = since(tr1);
     };
     std::vector<std::future<void>> jobs;
     for (std::size_t i = 1; i < scene.receivers.size(); ++i) jobs.push_back(std::async(std::launch::async, renderReceiver, i));
     renderReceiver(0);
     for (auto& j : jobs) j.get();
+    checkCancel();
 
+    tStage = std::chrono::steady_clock::now();
     std::size_t n = nGeo;
     // Wave model room: the room itself, or for other shapes an equivalent box (same volume, same proportions
     // as the bounding box, same materials): an approximation of mode density and decay, not of the exact
@@ -344,7 +407,8 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         std::vector<Vec3> positions;
         for (const auto& r : scene.receivers) positions.push_back(toModal(r.position));
         auto modal = renderModalLowpass(res.modes, modalRoom, res.medium, toModal(scene.source.position), positions, fs, nModal, xo,
-                                        sim.threads);
+                                        sim.threads, sim.cancel);
+        checkCancel();
         for (std::size_t i = 0; i < res.receivers.size(); ++i) {
             auto& rr = res.receivers[i];
             rr.early = highPass(rr.early, fs, xo);
@@ -356,7 +420,8 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
             std::size_t cut = nGeo;
             for (const auto& rr : res.receivers) {
                 double total = 0.0;
-                for (std::size_t k = 0; k < nGeo; ++k) total += rr.early[k] * rr.early[k] + rr.late[k] * rr.late[k];
+                for (double v : rr.early) total += v * v;
+                for (std::size_t k = 0; k < nGeo; ++k) total += rr.late[k] * rr.late[k];
                 for (double v : rr.modal) total += v * v;
                 // Modes that ring longer than the 15 s limit: the energy after the cut (exponential
                 // decay with the slowest mode's rate, from the level of the last 0.5 s) counts too.
@@ -389,11 +454,25 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         for (auto& rr : res.receivers) rr.modal.resize(n, 0.0);
     }
 
+    res.stageTimes.modal = since(tStage);
+    tStage = std::chrono::steady_clock::now();
     res.lengthS = static_cast<double>(n) / fs;
-    for (auto& rr : res.receivers) {
+    for (std::size_t i = 0; i < res.receivers.size(); ++i) {
+        auto& rr = res.receivers[i];
         rr.early.resize(n, 0.0);
         rr.late.resize(n, 0.0);
         rr.ir.resize(n);
+        // Causality: nothing can arrive before the direct sound (time of flight d / c). The zero-phase band
+        // filters, the crossover and the smoothing of the late envelope spread energy symmetrically in time,
+        // so without this window the wet signal started up to ~10 ms early at about -20 dB (an audible
+        // pre-echo on transients). Everything earlier than the direct sound's band-limited kernel is removed,
+        // with a short raised-cosine edge.
+        double tFirst = (scene.receivers[i].position - scene.source.position).length() / res.medium.speedOfSound.value;
+        for (const auto& a : rr.arrivals) tFirst = std::min(tFirst, a.timeS);
+        const double first = std::floor(tFirst * fs);
+        applyCausalWindow(rr.early, first);
+        applyCausalWindow(rr.late, first);
+        if (!rr.modal.empty()) applyCausalWindow(rr.modal, first);
         for (std::size_t k = 0; k < n; ++k) rr.ir[k] = rr.early[k] + rr.late[k] + (rr.modal.empty() ? 0.0 : rr.modal[k]);
     }
 
@@ -420,6 +499,7 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         res.lengthS = static_cast<double>(res.receivers.front().ir.size()) / fs;
     }
 
+    res.stageTimes.finish = since(tStage);
     res.elapsedS = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     return res;
 }

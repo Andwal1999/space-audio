@@ -2,6 +2,7 @@
 // every preset for listening.
 //   SpaceReverbPresetRender --check                 every preset loads and simulates (draft), round trip
 //   SpaceReverbPresetRender --out DIR [--input dry.wav]   full quality: DIR/<nn_name>/ir.wav (+ wet.wav), summary.md
+//   --profile        print the time of each simulation stage
 //   --filter TEXT    only presets whose category or name contains TEXT (e.g. --filter "Wokal")
 //   --json FILE      presets from a library file instead of the built-in ones (for designing presets)
 #include "../Source/PluginProcessor.h"
@@ -74,6 +75,10 @@ int main(int argc, char** argv) {
             }
             std::printf("    %-34s V=%9.1f m3  c=%7.1f m/s  T30 125/1k/4k = %5.2f / %5.2f / %5.2f s  IR=%5.2f s  %.0f ms\n", preset.name.toRawUTF8(),
                         r.volume, r.medium.speedOfSound.value, t125, t30, t4k, r.lengthS, r.elapsedS * 1000.0);
+            if (args.contains("--profile"))
+                std::printf("      etapy [ms]: promienie %.0f | odbicia wczesne %.0f | ogon %.0f | mody %.0f | składanie %.0f\n",
+                            r.stageTimes.trace * 1e3, r.stageTimes.early * 1e3, r.stageTimes.late * 1e3, r.stageTimes.modal * 1e3,
+                            r.stageTimes.finish * 1e3);
             summary << "| " << preset.name << " | " << (creativePreset ? "kreatywny" : "fizyczny") << " | "
                     << juce::String(juce::roundToInt(r.volume)) << " | " << (r.silent ? juce::String("-") : juce::String(juce::roundToInt(r.medium.speedOfSound.value)))
                     << " | " << (r.silent ? juce::String("-") : juce::String(t125, 2)) << " | " << (r.silent ? juce::String("-") : juce::String(t30, 2))

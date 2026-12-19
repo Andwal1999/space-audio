@@ -13,6 +13,7 @@
 #include <functional>
 #include <atomic>
 #include <memory>
+#include <limits>
 #include <mutex>
 
 namespace spacereverb {
@@ -55,7 +56,20 @@ public:
      * A new IR then continues the reverb of what was already played instead of starting from
      * silence, so the crossfade has nothing to click on.
      */
-    void primeAndSubmit(std::unique_ptr<space::render::ConvolverSet> set, const std::function<bool()>& shouldStop);
+    bool primeAndSubmit(std::unique_ptr<space::render::ConvolverSet> set, const std::function<bool()>& shouldStop);
+    /**
+     * Worker thread: hand over a set of a newly loaded space as a spill-over: no priming, no crossfade of
+     * the outputs. The audio thread fades the input over from the old set to the new one (80 ms); the old
+     * set's reverb then rings out naturally to its end while the new space builds up from the switch on.
+     */
+    void submitSpillover(std::unique_ptr<space::render::ConvolverSet> set);
+    /** Diagnostics for tests: switch timings of the worker, sets handed over, cache hits. */
+    SimulationWorker::Timing getLastSwitchTiming() const { return worker.getLastTiming(); }
+    int getCancelledSimulations() const { return worker.getCancelledRuns(); }
+    int getSimulationCacheHits() const { return worker.getCacheHits(); }
+    /** Audio thread counter: sets that became audible (taken over). */
+    int getSetsTakenOver() const { return setsTakenOver.load(); }
+    bool isSpilloverRinging() const { return ringingActive.load(); }
     /** Worker thread: delete sets the audio thread has finished with. */
     void freeRetiredSets();
     double getCurrentSampleRate() const { return currentRate.load(); }
@@ -106,6 +120,28 @@ private:
     space::render::ConvolverSet* previous = nullptr;  // audio thread only, fading out
     space::render::ConvolverSet* incoming = nullptr;  // audio thread only, catching up with the input before its crossfade
     int fadePos = 0, fadeLen = 1;
+    // Spill-over (preset change): the replaced set rings out with its input faded to zero.
+    space::render::ConvolverSet* ringing = nullptr;   // audio thread only
+    std::int64_t ringRemaining = 0;                   // audio thread only: samples until its output is zero
+    int spillLen = 1;                                 // input crossfade old -> new, samples
+    std::int64_t spillEnd = 0;                        // audio thread: absolute index where both input fades are done
+    std::int64_t spillOldAt = 0;                      // audio thread: where the old space's input starts to fade out
+    static constexpr std::int64_t kNoSpill = std::numeric_limits<std::int64_t>::min();      // never spilled: history used as is
+    static constexpr std::int64_t kSpillPending = std::numeric_limits<std::int64_t>::max(); // handed over, not yet taken: no history
+    std::atomic<std::int64_t> spillAt{kNoSpill}; // absolute input index of the last spill-over
+    std::atomic<int> setsTakenOver{0};
+    std::atomic<bool> ringingActive{false};
+    std::vector<float> inNew, inOld, ringL, ringR, zeros;  // audio thread scratch
+    bool previousMuted = false;                       // audio thread: `previous` was ringing out (input is zero)
+    /** Input-crossfade gain of the new set at absolute input index i (0 before the last spill-over). */
+    float spillGain(std::int64_t i, std::int64_t at) const {
+        if (at == kNoSpill) return 1.0f;
+        if (i < at) return 0.0f;
+        const auto k = i - at;
+        if (k >= spillLen) return 1.0f;
+        const float x = (static_cast<float>(k) + 0.5f) / static_cast<float>(spillLen);
+        return 0.5f - 0.5f * std::cos(juce::MathConstants<float>::pi * x);
+    }
 
     // Input history (mono convolver input) for priming new sets. Written only by the audio thread;
     // read by the worker without blocking the audio thread (samples are addressed by absolute index).

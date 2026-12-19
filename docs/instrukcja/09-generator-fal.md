@@ -10,8 +10,10 @@ gdy generator działa, także gdy oglądasz salę albo korekcję. Kliknij FALE p
 ## Jak zacząć
 
 1. Kliknij **FALE** i zaznacz **Generator fal: włączone**.
-2. Domyślnie działa jedno źródło (FALA 1, fala koncentryczna 0,5 Hz), które lekko zmienia poziom (±4 dB)
-   i położenie pogłosu (30 %).
+2. Domyślnie działa jedno źródło (FALA 1, fala koncentryczna 0,5 Hz). Fale zmieniają poziom pogłosu (±8 dB),
+   jego jasność (±3 dB), szerokość (30 %) i położenie (50 %). Średnia głośność pogłosu zostaje taka sama jak bez fal.
+   Ponieważ fale działają tylko na pogłos, przy głośnym sygnale suchym efekt jest słabszy; najlepiej słychać go
+   przy ściszonym Dry albo z większą głębokością.
 3. Przeciągaj myszą numerowane źródła i punkt odczytu. Im dalej punkt odczytu od źródła, tym później i słabiej
    dociera do niego fala.
 4. W sekcji **CO MODULUJĄ FALE** ustaw, jak mocno fale działają na pogłos. 0 = bez wpływu.
