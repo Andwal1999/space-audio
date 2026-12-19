@@ -1,6 +1,7 @@
 // Renders the SPACE REVERB editor to PNG files (BASIC, ADVANCED, vacuum) for visual review.
 // Usage: SpaceReverbEditorSnapshot <output-dir> [--eq-only]
 #include "../Source/PluginEditor.h"
+#include "../Source/ui/SignalChain.h"
 #include "../Source/PluginProcessor.h"
 #include "../Source/SceneParameters.h"
 #include "../Source/eq/EqParameters.h"
@@ -49,15 +50,6 @@ static void collectButtons(juce::Component& root, const juce::String& text, std:
         if (auto* b = dynamic_cast<juce::TextButton*>(c); b && b->getButtonText() == text) out.push_back(b);
         collectButtons(*c, text, out);
     }
-}
-
-/** The side-panel tab "KREATYWNY" comes after the mode button of the same name. */
-static bool clickLastButton(juce::Component& root, const juce::String& text) {
-    std::vector<juce::TextButton*> found;
-    collectButtons(root, text, found);
-    if (found.empty()) return false;
-    found.back()->triggerClick();
-    return true;
 }
 
 // Prints the preset menu tree and checks the two main groups (Instrumenty, Pomieszczenia) with category submenus.
@@ -145,13 +137,16 @@ static bool eqShots(SpaceReverbProcessor& proc, juce::Component& ed, const juce:
     setEqParam(proc, eq::id(Target::Input, -1, "on"), 1.0f);
     setEqParam(proc, eq::id(Target::Input, -1, "gain"), -1.0f);
     setEqParam(proc, eq::id(Target::Reverb, -1, "on"), 1.0f);
-    bool ok = clickButton(ed, juce::String::fromUTF8("KOREKCJA (EQ)"));
+    auto* editor = dynamic_cast<SpaceReverbEditor*>(&ed);
+    bool ok = editor != nullptr;
+    if (!ok) return false;
+    editor->selectBlock(ui::SignalChain::InputEq);
     feedAudio(proc, 2.0);
     ok = save(ed, dir.getChildFile("editor_eq_input.png")) && ok;
-    ok = clickButton(ed, juce::String::fromUTF8("POGŁOS")) && ok;
+    editor->selectBlock(ui::SignalChain::ReverbEq);
     feedAudio(proc, 3.0);
     ok = save(ed, dir.getChildFile("editor_eq_reverb.png")) && ok;
-    ok = clickButton(ed, juce::String::fromUTF8("PRZESTRZEŃ (3D)")) && ok;
+    editor->selectBlock(ui::SignalChain::Space);
     if (!ok) std::printf("FAILED: equalizer view\n");
     return ok;
 }
@@ -180,22 +175,60 @@ int main(int argc, char** argv) {
         return ok ? 0 : 1;
     }
 
-    clickButton(*ed, "ZAAWANSOWANY");
+    auto* editor = dynamic_cast<SpaceReverbEditor*>(ed.get());
+    if (editor == nullptr) { std::printf("FAILED: editor type\n"); return 1; }
+
+    // A/B comparison and undo (functional checks of the new top bar).
+    {
+        const float wet0 = proc.state.getRawParameterValue(pid::wet)->load();
+        proc.selectComparisonSlot(1);
+        setParam(proc, pid::wet, -20.0f);
+        pump(proc, 300);
+        proc.selectComparisonSlot(0);
+        pump(proc, 300);
+        const float wetA = proc.state.getRawParameterValue(pid::wet)->load();
+        proc.selectComparisonSlot(1);
+        pump(proc, 300);
+        const float wetB = proc.state.getRawParameterValue(pid::wet)->load();
+        proc.selectComparisonSlot(0);
+        pump(proc, 300);
+        const bool abOk = std::abs(wetA - wet0) < 0.05f && std::abs(wetB + 20.0f) < 0.05f;
+        std::printf("A/B: A wet %.1f dB (expected %.1f), B wet %.1f dB (expected -20.0): %s\n", wetA, wet0, wetB, abOk ? "OK" : "FAILED");
+        ok = abOk && ok;
+
+        const float len0 = proc.state.getRawParameterValue(pid::length)->load();
+        proc.undoManager.beginNewTransaction();
+        setParam(proc, pid::length, 13.0f);
+        pump(proc, 300);
+        proc.undoManager.beginNewTransaction();
+        const bool undone = proc.undoManager.undo();
+        pump(proc, 300);
+        const float len1 = proc.state.getRawParameterValue(pid::length)->load();
+        const bool undoOk = undone && std::abs(len1 - len0) < 0.01f;
+        std::printf("undo: length %.2f -> 13.00 -> %.2f m: %s\n", len0, len1, undoOk ? "OK" : "FAILED");
+        ok = undoOk && ok;
+        pump(proc, 20000);
+    }
+
+    editor->setLearnMode(true);
+    pump(proc, 500);
+    ok = save(*ed, dir.getChildFile("editor_learn_mode.png")) && ok;
+    editor->setLearnMode(false);
+
     setParam(proc, pid::length, 24.0f);
     setParam(proc, pid::width, 16.0f);
     setParam(proc, pid::height, 9.0f);
+    editor->setAdvanced(true);
+    editor->setAnalysisExpanded(true);
     pump(proc, 30000);
     ok = save(*ed, dir.getChildFile("editor_advanced.png")) && ok;
+    editor->setAdvanced(false);
+    editor->setAnalysisExpanded(false);
 
-    // Every side-panel section (tab texts as in ui/Strings.cpp).
-    const char* tabs[] = {"MATERIAŁY", "OŚRODEK", "ŹRÓDŁO", "SŁUCHACZ", "MIKS"};
-    int n = 0;
-    for (const char* t : tabs) {
-        if (!clickButton(*ed, juce::String::fromUTF8(t))) { std::printf("FAILED to find tab %s\n", t); ok = false; continue; }
-        pump(proc, 1000);
-        ok = save(*ed, dir.getChildFile("editor_tab" + juce::String(++n) + ".png")) && ok;
-    }
-    clickButton(*ed, juce::String::fromUTF8("OŚRODEK"));
+    editor->selectBlock(ui::SignalChain::Mix);
+    pump(proc, 500);
+    ok = save(*ed, dir.getChildFile("editor_mix.png")) && ok;
+    editor->selectBlock(ui::SignalChain::Space);
 
     // Gas: helium with 30 % air admixture.
     setParam(proc, pid::medium, 2.0f);
@@ -242,8 +275,7 @@ int main(int argc, char** argv) {
         pump(proc, 30000);
     }
 
-    // Stage 6: room shapes (ROOM tab shows the shape controls of each shape).
-    clickButton(*ed, juce::String::fromUTF8("POMIESZCZENIE"));
+    // Stage 6: room shapes (the SHAPE AND SIZE section shows the shape controls of each shape).
     struct ShapeShot { int kind; const char* file; float L, W, H; };
     const ShapeShot shots[] = {{2, "shape_irregular", 20, 14, 9}, {4, "shape_vaulted", 24, 14, 14}, {6, "shape_cathedral", 40, 20, 22},
                                {7, "shape_concert_hall", 36, 22, 17}, {8, "shape_industrial", 40, 24, 12}, {5, "shape_tunnel", 40, 8, 6},
@@ -267,7 +299,7 @@ int main(int argc, char** argv) {
         const auto it = std::find_if(lib.begin(), lib.end(), [](const Preset& pr) { return pr.name == juce::String::fromUTF8("Gigantyczna kamienna komora"); });
         if (it != lib.end()) proc.getPresets().apply(*it); else ok = false;
     }
-    if (!clickLastButton(*ed, juce::String::fromUTF8("KREATYWNY"))) ok = false;
+    if (!clickButton(*ed, juce::String::fromUTF8("KREATYWNY"))) ok = false;
     pump(proc, 30000);
     ok = save(*ed, dir.getChildFile("editor_creative.png")) && ok;
     setParam(proc, pid::mode, 0.0f);
@@ -276,8 +308,7 @@ int main(int argc, char** argv) {
 
     // LIQUID WAVE GENERATOR page: off (surface shown, not modulating), then four sources running
     // with audio processed, so the scope and the meters show the real modulation.
-    if (!clickButton(*ed, juce::String::fromUTF8("FALE"))) { std::printf("FAILED to find FALE\n"); ok = false; }
-    clickButton(*ed, juce::String::fromUTF8("PODSTAWOWY"));
+    editor->selectBlock(ui::SignalChain::Waves);
     pump(proc, 1500);
     ok = save(*ed, dir.getChildFile("waves_off.png")) && ok;
     {
@@ -296,14 +327,15 @@ int main(int argc, char** argv) {
             if (k % 4 == 0) juce::MessageManager::getInstance()->runDispatchLoopUntil(40);
         }
         ok = save(*ed, dir.getChildFile("waves_on.png")) && ok;
-        clickButton(*ed, "ZAAWANSOWANY");
+        editor->setAdvanced(true);
         clickButton(*ed, juce::String::fromUTF8("● FALA 3"));
         for (int k = 0; k < 100; ++k) {
             proc.processBlock(buf, midi);
             if (k % 4 == 0) juce::MessageManager::getInstance()->runDispatchLoopUntil(40);
         }
         ok = save(*ed, dir.getChildFile("waves_advanced_source3.png")) && ok;
-        clickButton(*ed, juce::String::fromUTF8("FALE"));
+        editor->setAdvanced(false);
+        editor->selectBlock(ui::SignalChain::Space);
         pump(proc, 500);
         ok = save(*ed, dir.getChildFile("waves_back_to_room.png")) && ok;
     }

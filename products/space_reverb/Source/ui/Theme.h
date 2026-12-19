@@ -38,6 +38,8 @@ public:
     void drawButtonBackground(juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;
     juce::Font getTextButtonFont(juce::TextButton&, int h) override;
     juce::Label* createSliderTextBox(juce::Slider&) override;
+    juce::Font getComboBoxFont(juce::ComboBox&) override;
+    juce::Font getPopupMenuFont() override;
 };
 
 } // namespace spacereverb::ui

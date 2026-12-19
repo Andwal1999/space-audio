@@ -67,11 +67,12 @@ libasound2-dev libfontconfig1-dev libgl1-mesa-dev` oraz `xvfb` do zrzutów.
    Nie zmieniaj identyfikatorów ani wersji istniejących parametrów bez potrzeby: od nich zależy zgodność zapisanych projektów.
 3. **Fizyka:** jeśli parametr zmienia scenę, dopisz jego id do `sceneParameterIds()` (wtedy zmiana uruchamia nową symulację)
    i użyj go w `buildScene()` / funkcjach pomocniczych w `SceneParameters.cpp`.
-4. **Interfejs:** dodaj wiersz `{pid::..., zaawansowany?}` w tablicy `defs` w `ui/ControlPanel.cpp` (zakładka = sekcja).
-   Jednostkę suwaka ustawia `textFromValueFunction` w tym samym pliku.
+4. **Interfejs:** dodaj wiersz `{pid::..., zaawansowany?}` w tablicy `defs` w `ui/ControlPanel.cpp` (sekcja inspektora;
+   `true` = pod „Więcej”). Jednostkę suwaka ustawia `textFromValueFunction` w tym samym pliku. Długą nazwę skróć w inspektorze
+   wpisem `{"short.<id>", ...}` w `ui/Strings.cpp`; opis `help.<id>` jest podpowiedzią w pasku pomocy (i w trybie nauki pod wierszem).
 5. **Teksty:** w `ui/Strings.cpp` dodaj wpisy `{"<id>", "English", "Polski"}` i `{"help.<id>", "...", "..."}`.
    Wartości list wyboru tłumaczy `trName`. Wszystkie teksty widoczne dla użytkownika muszą być po polsku.
-6. **Instrukcja:** opisz parametr w tabeli odpowiedniej zakładki w `docs/instrukcja/04-zakladki.md`.
+6. **Instrukcja:** opisz parametr w tabeli odpowiedniej sekcji w `docs/instrukcja/04-zakladki.md`.
 7. **Zrzuty:** jeśli zmienił się wygląd, odśwież `docs/instrukcja/img` (`tools/docs/update_screenshots.sh`).
 8. **Test:** `SpaceReverbSmokeTest` musi przejść; dla nowej fizyki dodaj test w `tests/`.
 

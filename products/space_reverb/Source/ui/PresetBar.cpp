@@ -12,35 +12,79 @@ namespace {
 constexpr int kUserIdBase = 1001;
 } // namespace
 
-PresetBar::PresetBar(SpaceReverbProcessor& p) : processor(p) {
-    for (auto* l : {&presetLabel, &modeLabel}) {
-        l->setFont(juce::FontOptions(11.5f, juce::Font::bold));
-        l->setColour(juce::Label::textColourId, colours::textDim);
-        l->setJustificationType(juce::Justification::centredRight);
-        addAndMakeVisible(*l);
+void IconButton::paintButton(juce::Graphics& g, bool over, bool down) {
+    getLookAndFeel().drawButtonBackground(g, *this, findColour(juce::TextButton::buttonColourId), over, down);
+    const auto r = getLocalBounds().toFloat().withSizeKeepingCentre(14.0f, 14.0f);
+    const float x = r.getX(), y = r.getY(), w = r.getWidth(), h = r.getHeight(), cx = r.getCentreX(), cy = r.getCentreY();
+    g.setColour(isEnabled() ? (over ? colours::text : colours::text.darker(0.15f)) : colours::textDim.darker(0.4f));
+    const juce::PathStrokeType stroke(1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    juce::Path p;
+    switch (icon) {
+        case Icon::Prev: p.startNewSubPath(cx + 2.5f, y + 2.0f); p.lineTo(cx - 2.5f, cy); p.lineTo(cx + 2.5f, y + h - 2.0f); g.strokePath(p, stroke); break;
+        case Icon::Next: p.startNewSubPath(cx - 2.5f, y + 2.0f); p.lineTo(cx + 2.5f, cy); p.lineTo(cx - 2.5f, y + h - 2.0f); g.strokePath(p, stroke); break;
+        case Icon::More:
+            for (int i = -1; i <= 1; ++i) g.fillEllipse(cx + static_cast<float>(i) * 5.0f - 1.6f, cy - 1.6f, 3.2f, 3.2f);
+            break;
+        case Icon::Undo:
+        case Icon::Redo: {
+            const bool undo = icon == Icon::Undo;
+            const float sx = undo ? 1.0f : -1.0f;
+            p.addCentredArc(cx, cy + 1.5f, w * 0.38f, h * 0.34f, 0.0f, undo ? -1.9f : 1.9f, undo ? 1.6f : -1.6f, true);
+            g.strokePath(p, stroke);
+            const float ax = cx - sx * w * 0.36f, ay = cy - 1.0f;
+            juce::Path head;
+            head.addTriangle(ax - sx * 3.5f, ay - 2.5f, ax + sx * 2.5f, ay - 4.5f, ax + sx * 0.5f, ay + 2.5f);
+            g.fillPath(head);
+            break;
+        }
+        case Icon::Settings: {
+            for (int i = 0; i < 8; ++i) {
+                const float a = static_cast<float>(i) * juce::MathConstants<float>::pi / 4.0f;
+                g.drawLine(cx + std::cos(a) * 3.5f, cy + std::sin(a) * 3.5f, cx + std::cos(a) * 6.8f, cy + std::sin(a) * 6.8f, 2.4f);
+            }
+            g.drawEllipse(cx - 4.2f, cy - 4.2f, 8.4f, 8.4f, 1.8f);
+            break;
+        }
     }
-    presetLabel.setText(tr("preset.label"), juce::dontSendNotification);
-    modeLabel.setText(tr("mode.label"), juce::dontSendNotification);
+    juce::ignoreUnused(x);
+}
 
+PresetBar::PresetBar(SpaceReverbProcessor& p) : processor(p) {
     box.setTooltip(tr("preset.combo.tip"));
     box.setTextWhenNothingSelected(tr("preset.none"));
     box.onChange = [this] { if (box.getSelectedId() != 0) choose(box.getSelectedId()); };
     addAndMakeVisible(box);
 
+    prevButton.setTooltip(tr("preset.prev.tip"));
+    nextButton.setTooltip(tr("preset.next.tip"));
+    prevButton.onClick = [this] { step(-1); };
+    nextButton.onClick = [this] { step(1); };
     saveButton.setButtonText(tr("preset.save"));
-    deleteButton.setButtonText(tr("preset.delete"));
-    folderButton.setButtonText(tr("preset.folder"));
     saveButton.setTooltip(tr("preset.save.tip"));
-    deleteButton.setTooltip(tr("preset.delete.tip"));
-    folderButton.setTooltip(tr("preset.folder.tip"));
     saveButton.onClick = [this] { askSave(); };
-    deleteButton.onClick = [this] { askDelete(); };
-    folderButton.onClick = [] {
-        const auto dir = PresetManager::userFolder();
-        dir.createDirectory();
-        dir.startAsProcess();
-    };
-    for (auto* b : {&saveButton, &deleteButton, &folderButton}) addAndMakeVisible(*b);
+    moreButton.setTooltip(tr("preset.more.tip"));
+    moreButton.onClick = [this] { showMoreMenu(); };
+
+    // A/B comparison of two settings (kept while the plugin is open).
+    aButton.setButtonText("A");
+    bButton.setButtonText("B");
+    aButton.setTooltip(tr("ab.tip"));
+    bButton.setTooltip(tr("ab.tip"));
+    aButton.onClick = [this] { processor.selectComparisonSlot(0); shownText.clear(); refresh(); };
+    bButton.onClick = [this] { processor.selectComparisonSlot(1); shownText.clear(); refresh(); };
+
+    undoButton.setTooltip(tr("undo.tip"));
+    redoButton.setTooltip(tr("redo.tip"));
+    undoButton.onClick = [this] { processor.undoManager.undo(); };
+    redoButton.onClick = [this] { processor.undoManager.redo(); };
+
+    helpButton.setButtonText("?");
+    helpButton.setTooltip(tr("help.button.tip"));
+    helpButton.onClick = [this] { if (onHelp) onHelp(); };
+    settingsButton.setTooltip(tr("settings.tip"));
+    settingsButton.onClick = [this] { if (onSettings) onSettings(); };
+    for (juce::Button* b : std::initializer_list<juce::Button*>{&prevButton, &nextButton, &saveButton, &moreButton, &aButton, &bButton, &undoButton, &redoButton, &helpButton, &settingsButton})
+        addAndMakeVisible(*b);
 
     // Mode switch, attached to the "mode" parameter (automatable, saved with the session).
     physicalButton.setButtonText(tr("mode.physical"));
@@ -103,6 +147,48 @@ void PresetBar::rebuildList() {
     }
     userCount = static_cast<int>(u.size());
     shownText.clear();
+    // Arrow order = menu order: instruments, rooms (each by category), then the user's presets.
+    order.clear();
+    for (const int library : {1, 0}) {
+        juce::StringArray categories;
+        for (const auto& p : b) if (p.library == library) categories.addIfNotAlreadyThere(p.category);
+        for (const auto& category : categories)
+            for (int i = 0; i < static_cast<int>(b.size()); ++i)
+                if (b[static_cast<std::size_t>(i)].library == library && b[static_cast<std::size_t>(i)].category == category) order.push_back(i + 1);
+    }
+    for (int i = 0; i < static_cast<int>(u.size()); ++i) order.push_back(kUserIdBase + i);
+}
+
+void PresetBar::step(int delta) {
+    if (order.empty()) return;
+    auto& pm = processor.getPresets();
+    const auto* current = pm.find(pm.currentName());
+    int pos = -1;
+    for (int i = 0; i < static_cast<int>(order.size()) && current != nullptr; ++i) {
+        const int id = order[static_cast<std::size_t>(i)];
+        const Preset* p = id >= kUserIdBase ? &pm.user()[static_cast<std::size_t>(id - kUserIdBase)] : &pm.builtins()[static_cast<std::size_t>(id - 1)];
+        if (p == current) { pos = i; break; }
+    }
+    const int n = static_cast<int>(order.size());
+    const int next = pos < 0 ? (delta > 0 ? 0 : n - 1) : ((pos + delta) % n + n) % n;
+    choose(order[static_cast<std::size_t>(next)]);
+}
+
+void PresetBar::showMoreMenu() {
+    const auto* p = processor.getPresets().find(processor.getPresets().currentName());
+    juce::PopupMenu m;
+    m.addItem(1, tr("preset.delete"), p != nullptr && !p->builtin);
+    m.addItem(2, tr("preset.folder"));
+    juce::Component::SafePointer<PresetBar> safe(this);
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&moreButton), [safe](int r) {
+        if (safe == nullptr) return;
+        if (r == 1) safe->askDelete();
+        if (r == 2) {
+            const auto dir = PresetManager::userFolder();
+            dir.createDirectory();
+            dir.startAsProcess();
+        }
+    });
 }
 
 const Preset* PresetBar::selected() const {
@@ -135,7 +221,11 @@ void PresetBar::refresh() {
         if (text.isEmpty()) box.setSelectedId(0, juce::dontSendNotification);
         else box.setText(text, juce::dontSendNotification);
     }
-    deleteButton.setEnabled(p != nullptr && !p->builtin);
+    const int slot = processor.getComparisonSlot();
+    aButton.setToggleState(slot == 0, juce::dontSendNotification);
+    bButton.setToggleState(slot == 1, juce::dontSendNotification);
+    undoButton.setEnabled(processor.undoManager.canUndo());
+    redoButton.setEnabled(processor.undoManager.canRedo());
 }
 
 void PresetBar::askSave() {
@@ -188,26 +278,39 @@ void PresetBar::askDelete() {
 
 void PresetBar::paint(juce::Graphics& g) {
     g.fillAll(colours::panel);
+    g.setColour(colours::text);
+    g.setFont(juce::FontOptions(19.0f, juce::Font::bold));
+    g.drawText(tr("title"), getLocalBounds().withTrimmedLeft(16).withWidth(170), juce::Justification::centredLeft);
     g.setColour(colours::outline);
     g.drawHorizontalLine(getHeight() - 1, 0.0f, static_cast<float>(getWidth()));
 }
 
 void PresetBar::resized() {
-    auto r = getLocalBounds().reduced(12, 6);
-    presetLabel.setBounds(r.removeFromLeft(56));
-    r.removeFromLeft(6);
-    box.setBounds(r.removeFromLeft(juce::jlimit(220, 360, getWidth() / 4)));
-    r.removeFromLeft(6);
-    saveButton.setBounds(r.removeFromLeft(90));
+    auto r = getLocalBounds().reduced(12, 9);
+    r.removeFromLeft(168);
+    prevButton.setBounds(r.removeFromLeft(28));
     r.removeFromLeft(4);
-    deleteButton.setBounds(r.removeFromLeft(64));
+    box.setBounds(r.removeFromLeft(juce::jlimit(220, 340, getWidth() / 4)));
     r.removeFromLeft(4);
-    folderButton.setBounds(r.removeFromLeft(64));
-    creativeButton.setBounds(r.removeFromRight(120));
+    nextButton.setBounds(r.removeFromLeft(28));
+    r.removeFromLeft(8);
+    saveButton.setBounds(r.removeFromLeft(82));
+    r.removeFromLeft(4);
+    moreButton.setBounds(r.removeFromLeft(36));
+    r.removeFromLeft(14);
+    aButton.setBounds(r.removeFromLeft(30));
+    bButton.setBounds(r.removeFromLeft(30));
+    r.removeFromLeft(10);
+    undoButton.setBounds(r.removeFromLeft(30));
+    r.removeFromLeft(4);
+    redoButton.setBounds(r.removeFromLeft(30));
+
+    settingsButton.setBounds(r.removeFromRight(32));
     r.removeFromRight(4);
-    physicalButton.setBounds(r.removeFromRight(110));
-    r.removeFromRight(6);
-    modeLabel.setBounds(r.removeFromRight(48));
+    helpButton.setBounds(r.removeFromRight(32));
+    r.removeFromRight(12);
+    creativeButton.setBounds(r.removeFromRight(112));
+    physicalButton.setBounds(r.removeFromRight(102));
 }
 
 } // namespace spacereverb::ui

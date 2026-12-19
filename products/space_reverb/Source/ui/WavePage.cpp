@@ -159,7 +159,7 @@ WavePage::Row& WavePage::addRow(const juce::String& id, int group, bool advanced
         row->ca = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(processor.state, id, *row->combo);
     } else {
         auto& s = *(row->slider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight));
-        s.setTextBoxStyle(juce::Slider::TextBoxRight, false, 110, 20);
+        s.setTextBoxStyle(juce::Slider::TextBoxRight, false, 92, 20);
         row->sa = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(processor.state, id, s);
         int decimals = 1;
         juce::String unit;
@@ -171,8 +171,14 @@ WavePage::Row& WavePage::addRow(const juce::String& id, int group, bool advanced
         if (group >= 0 && group < kMaxWaveSources) s.setColour(juce::Slider::trackColourId, waveSourceColour(group));
         if (group == 4) s.setColour(juce::Slider::trackColourId, colours::creative);
     }
+    // The description is the tooltip of the row (help bar); learn mode writes it under the control.
+    const auto tip = row->name.getText() + ": " + tr(helpKey.toRawUTF8());
+    row->name.setTooltip(tip);
+    if (auto* t = dynamic_cast<juce::SettableTooltipClient*>(row->control())) t->setTooltip(tip);
+    row->name.setFont(juce::FontOptions(12.5f));
+    row->name.setMinimumHorizontalScale(0.8f);
     content.addAndMakeVisible(row->name);
-    content.addAndMakeVisible(*row->help);
+    content.addChildComponent(*row->help);
     content.addAndMakeVisible(*row->control());
     rows.push_back(std::move(row));
     return *rows.back();
@@ -187,6 +193,11 @@ void WavePage::selectSource(int index) {
 
 void WavePage::setAdvanced(bool a) {
     advanced = a;
+    layoutPanel();
+}
+
+void WavePage::setLearnMode(bool on) {
+    learn = on;
     layoutPanel();
 }
 
@@ -222,15 +233,19 @@ void WavePage::layoutPanel() {
         for (auto& r : rows) {
             if (r->group != group) continue;
             const bool show = visible && (advanced || !r->advancedOnly);
-            for (auto* c : {r->control(), static_cast<juce::Component*>(&r->name), static_cast<juce::Component*>(r->help.get())}) c->setVisible(show);
+            for (auto* c : {r->control(), static_cast<juce::Component*>(&r->name)}) c->setVisible(show);
+            r->help->setVisible(show && learn);
             if (!show) continue;
-            r->name.setBounds(0, y, w, 18);
-            y += 20;
-            r->control()->setBounds(0, y, w, 24);
+            // Compact row as in the inspector: name, then the control with its value.
+            const int nameW = juce::jlimit(96, 150, w * 38 / 100);
+            r->name.setBounds(0, y, nameW - 6, 26);
+            r->control()->setBounds(nameW, y + 1, w - nameW, 24);
             y += 28;
-            const int h = r->help->heightFor(w);
-            r->help->setBounds(0, y, w, h);
-            y += h + 14;
+            if (learn) {
+                const int h = r->help->heightFor(w);
+                r->help->setBounds(0, y, w, h);
+                y += h + 10;
+            }
         }
     };
     place(*generatorTitle, asText(generatorTitle)->heightFor(w), 8);

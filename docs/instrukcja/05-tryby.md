@@ -1,19 +1,21 @@
 # Tryb fizyczny i kreatywny
 
-Przełącznik **TRYB** (w pasku presetów, po prawej stronie) ma dwie pozycje:
+Przełącznik trybu (w pasku górnym, po prawej stronie) ma dwie pozycje:
 
 - **FIZYCZNY** (domyślnie): wszystko, co słyszysz, wynika z ustawionej sali, materiałów i ośrodka. Ustawienia fizyczne
-  są oznaczone kolorem zielonym. Kontrolki zakładki KREATYWNY są wtedy przygaszone i nie zmieniają dźwięku.
+  są oznaczone kolorem zielonym. Sekcja KREATYWNE jest wtedy ukryta, a ustawienia kreatywne nie zmieniają dźwięku.
 - **KREATYWNY**: świadomie łamiesz fizykę: sala 500-metrowa, ściany bez żadnych strat, zamrożony ogon pogłosu.
-  Ustawienia kreatywne są oznaczone kolorem różowym, a pasek stanu pokazuje „KREATYWNY: wynik niefizyczny”.
+  W inspektorze pojawia się różowa sekcja KREATYWNE, a na dole pokrętła WYDŁUŻENIE i GĘSTOŚĆ, a pasek stanu pokazuje „KREATYWNY: wynik niefizyczny”.
 
 Samo przełączenie trybu nie zmienia dźwięku: wszystkie wartości kreatywne są domyślnie neutralne (1× albo 0).
 Każde ustawienie kreatywne zmienia **wejście tego samego silnika** (a nie dokłada osobnego efektu), więc odbicia,
 widok 3D i wykres zaniku pozostają ze sobą zgodne.
 
-![Zakładka KREATYWNY](img/editor_creative.png)
+![Tryb KREATYWNY: sekcja KREATYWNE i różowe pokrętła](img/editor_creative.png)
 
-## Zakładka KREATYWNY
+## Sekcja KREATYWNE
+
+Widoczna w inspektorze tylko w trybie KREATYWNYM. Pierwsze sześć ustawień widać od razu, resztę pod **Więcej**.
 
 | Ustawienie | Zakres (domyślnie) | Co robi |
 | --- | --- | --- |
@@ -29,8 +31,6 @@ widok 3D i wykres zaniku pozostają ze sobą zgodne.
 | Moment zamrożenia | 20–2000 ms (200 ms) | Która chwila pogłosu zostaje zamrożona: wcześniej = jaśniej, później = ciemniej. |
 
 Wszystkie te ustawienia są parametrami wtyczki, więc można je automatyzować w DAW (także sam przełącznik trybu).
-
-![Zakładka KREATYWNY w trybie FIZYCZNYM](img/editor_creative_in_physical_mode.png)
 
 Ograniczenia: zamrożony ogon trwa 12 s (nie nieskończenie), a odpowiedź impulsowa ma najwyżej 15 s. Zmiany geometrii
 w czasie (modulacja sali) nie są jeszcze dostępne.

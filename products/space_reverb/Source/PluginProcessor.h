@@ -84,7 +84,17 @@ public:
     /** Message thread: the latest snapshot (may be null before the first simulation). */
     VisualSnapshotPtr getVisualSnapshot() const;
 
+    /** Message thread: undo history of parameter changes (Cofnij / Ponów). Declared before `state`, which uses it. */
+    juce::UndoManager undoManager{30000, 60};
     juce::AudioProcessorValueTreeState state;
+
+    /**
+     * Message thread: A/B comparison. The current settings are kept in the active slot and the other
+     * slot is loaded (on first use the other slot starts as a copy of the current settings). The slots
+     * live only while the plugin instance exists; the session stores the settings that are active.
+     */
+    void selectComparisonSlot(int slot);
+    int getComparisonSlot() const { return comparisonSlot; }
 
     /** Message thread: newest wave surface state published by the audio thread (false if none new). */
     bool readWaveState(space::modulation::WaveState& out) { return waveStateOut.read(out); }
@@ -103,6 +113,8 @@ public:
 
 private:
     PresetManager presets{state};
+    std::array<juce::ValueTree, 2> comparison;
+    int comparisonSlot = 0;
     void parameterChanged(const juce::String& id, float) override;
     void renderWet(space::render::ConvolverSet* set, const float* in, float* l, float* r, int n);
 

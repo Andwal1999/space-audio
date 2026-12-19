@@ -10,67 +10,84 @@ using i18n::trf;
 
 namespace {
 juce::String localNumber(double v, int decimals) { return i18n::number(v, decimals); }
+constexpr int kBaseW = 1200, kBaseH = 780;
 } // namespace
 
+void AnalysisBar::paint(juce::Graphics& g) {
+    g.fillAll(ui::colours::panel.darker(0.25f));
+    g.setColour(ui::colours::outline);
+    g.drawHorizontalLine(0, 0.0f, static_cast<float>(getWidth()));
+    auto r = getLocalBounds().reduced(12, 0);
+    juce::Path arrow;
+    const float cx = static_cast<float>(r.getX()) + 4.0f, cy = static_cast<float>(getHeight()) * 0.5f;
+    if (expanded) arrow.addTriangle(cx - 4.0f, cy - 2.5f, cx + 4.0f, cy - 2.5f, cx, cy + 3.5f);
+    else arrow.addTriangle(cx - 2.5f, cy - 4.0f, cx - 2.5f, cy + 4.0f, cx + 3.5f, cy);
+    g.setColour(ui::colours::textDim);
+    g.fillPath(arrow);
+    r.removeFromLeft(14);
+    g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
+    g.drawText(tr("analysis.title"), r.removeFromLeft(70), juce::Justification::centredLeft);
+    g.setColour(isMouseOver() ? ui::colours::text : ui::colours::text.darker(0.15f));
+    g.setFont(juce::FontOptions(12.0f));
+    g.drawFittedText(text, r, juce::Justification::centredLeft, 1, 0.9f);
+}
+
+void HelpBar::paint(juce::Graphics& g) {
+    g.fillAll(ui::colours::background.darker(0.3f));
+    g.setColour(ui::colours::outline);
+    g.drawHorizontalLine(0, 0.0f, static_cast<float>(getWidth()));
+    auto r = getLocalBounds().reduced(12, 4);
+    g.setColour(ui::colours::accent);
+    g.setFont(juce::FontOptions(13.0f, juce::Font::bold));
+    g.drawText("?", r.removeFromLeft(16), juce::Justification::centredLeft);
+    g.setColour(ui::colours::text.darker(0.2f));
+    g.setFont(juce::FontOptions(12.0f));
+    g.drawFittedText(text, r, juce::Justification::centredLeft, 2, 0.9f);
+}
+
 SpaceReverbEditor::SpaceReverbEditor(SpaceReverbProcessor& p)
-    : AudioProcessorEditor(p), processor(p), presetBar(p), roomView(p), controls(p), wavePage(p), eqView(p) {
+    : AudioProcessorEditor(p), processor(p), presetBar(p), chain(p), roomView(p), controls(p), wavePage(p), eqView(p), macros(p) {
     setLookAndFeel(&lookAndFeel);
 
-    status.setFont(juce::FontOptions(12.5f));
-    status.setMinimumHorizontalScale(1.0f); // wrap to a second line instead of squeezing the text
-    status.setJustificationType(juce::Justification::centredLeft);
-    status.setColour(juce::Label::textColourId, ui::colours::textDim);
-    addAndMakeVisible(status);
-
-    basicButton.setButtonText(tr("basic"));
-    advancedButton.setButtonText(tr("advanced"));
-    basicButton.setTooltip(tr("basic.tip"));
-    advancedButton.setTooltip(tr("advanced.tip"));
-    basicButton.onClick = [this] { setAdvanced(false); };
-    advancedButton.onClick = [this] { setAdvanced(true); };
-    addAndMakeVisible(basicButton);
-    addAndMakeVisible(advancedButton);
+    presetBar.onHelp = [this] { setLearnMode(!learn); };
+    presetBar.onSettings = [this] { showSettingsMenu(); };
+    chain.onSelect = [this](int b) { selectBlock(b); };
+    analysis.onClick = [this] { setAnalysisExpanded(!analysis.expanded); };
+    analysis.setTooltip(tr("analysis.tip"));
+    eqView.setTabsVisible(false);
 
     addAndMakeVisible(presetBar);
+    addAndMakeVisible(chain);
     addAndMakeVisible(roomView);
     addAndMakeVisible(controls);
-    addAndMakeVisible(response);
-    addChildComponent(eqView);
-
-    spaceTab.setButtonText(tr("view.space"));
-    eqTab.setButtonText(tr("view.eq"));
-    spaceTab.setTooltip(tr("view.space.tip"));
-    eqTab.setTooltip(tr("view.eq.tip"));
-    spaceTab.onClick = [this] { showEq(false); };
-    eqTab.onClick = [this] { showEq(true); };
-    // LIQUID WAVE GENERATOR: third main view (its own control panel; the room keeps working).
-    wavesButton.setButtonText(tr("wave.button"));
-    wavesButton.setTooltip(tr("wave.button.tip"));
-    wavesButton.setClickingTogglesState(false);
-    wavesButton.onClick = [this] { showWaves(!wavesShown); };
+    addChildComponent(response);
+    addAndMakeVisible(analysis);
     addChildComponent(wavePage);
-    addAndMakeVisible(spaceTab);
-    addAndMakeVisible(eqTab);
-    addAndMakeVisible(wavesButton);
-    showEq(false);
+    addChildComponent(eqView);
+    addAndMakeVisible(macros);
+    addAndMakeVisible(help);
+    help.setText(tr("help.idle"));
+
+    // The help bar follows the mouse over every control; a click starts a new undo step.
+    addMouseListener(this, true);
 
     setAdvanced(false);
+    selectBlock(ui::SignalChain::Space);
     setResizable(true, true);
     setResizeLimits(980, 640, 2600, 1700);
-    setSize(1200, 780);
+    setSize(kBaseW, kBaseH);
     timerCallback();
     startTimerHz(30);
 }
 
 SpaceReverbEditor::~SpaceReverbEditor() {
     stopTimer();
+    removeMouseListener(this);
     setLookAndFeel(nullptr);
 }
 
 void SpaceReverbEditor::setAdvanced(bool a) {
     advanced = a;
-    basicButton.setToggleState(!a, juce::dontSendNotification);
-    advancedButton.setToggleState(a, juce::dontSendNotification);
     roomView.setAdvanced(a);
     controls.setAdvanced(a);
     response.setAdvanced(a);
@@ -78,67 +95,109 @@ void SpaceReverbEditor::setAdvanced(bool a) {
     resized();
 }
 
-void SpaceReverbEditor::showWaves(bool w) {
-    // Clicking FALE again returns to the view shown before (space or equalizers).
-    wavesShown = w;
-    updateViews();
-    if (w) wavePage.refresh();
+void SpaceReverbEditor::setLearnMode(bool on) {
+    learn = on;
+    presetBar.setHelpActive(on);
+    controls.setLearnMode(on);
+    wavePage.setLearnMode(on);
+    help.setText(tr(on ? "help.learn" : "help.idle"));
 }
 
-void SpaceReverbEditor::showEq(bool eq) {
-    wavesShown = false;
-    eqShown = eq;
-    updateViews();
-}
-
-void SpaceReverbEditor::updateViews() {
-    spaceTab.setToggleState(!wavesShown && !eqShown, juce::dontSendNotification);
-    eqTab.setToggleState(!wavesShown && eqShown, juce::dontSendNotification);
-    wavesButton.setToggleState(wavesShown, juce::dontSendNotification);
-    wavePage.setVisible(wavesShown);
-    controls.setVisible(!wavesShown);
-    roomView.setVisible(!wavesShown && !eqShown);
-    response.setVisible(!wavesShown && !eqShown);
-    eqView.setVisible(!wavesShown && eqShown);
+void SpaceReverbEditor::setAnalysisExpanded(bool on) {
+    analysis.expanded = on;
+    if (on) response.setSnapshot(processor.getVisualSnapshot());
+    analysis.repaint();
     resized();
+}
+
+void SpaceReverbEditor::selectBlock(int b) {
+    using SC = ui::SignalChain;
+    block = juce::jlimit(0, SC::kNumBlocks - 1, b);
+    chain.setSelected(block);
+    const bool space = block == SC::Space || block == SC::Mix;
+    const bool eqBlock = block == SC::InputEq || block == SC::ReverbEq;
+    if (eqBlock) eqView.show(block == SC::InputEq ? 0 : 1);
+    eqView.setVisible(eqBlock);
+    wavePage.setVisible(block == SC::Waves);
+    if (block == SC::Waves) wavePage.refresh();
+    roomView.setVisible(space);
+    analysis.setVisible(space);
+    controls.setVisible(space);
+    controls.setPage(block == SC::Mix ? ui::ControlPanel::Page::Mix : ui::ControlPanel::Page::Space);
+    resized();
+}
+
+void SpaceReverbEditor::showSettingsMenu() {
+    juce::PopupMenu m;
+    const int quality = juce::roundToInt(processor.state.getRawParameterValue(pid::quality)->load());
+    juce::PopupMenu q;
+    q.addItem(11, tr("Draft"), true, quality == 0);
+    q.addItem(12, tr("Full"), true, quality == 1);
+    m.addSubMenu(tr("quality"), q);
+    juce::PopupMenu sizes;
+    const int percents[] = {85, 100, 125, 150};
+    const int nowPercent = juce::roundToInt(100.0 * getWidth() / kBaseW);
+    for (int i = 0; i < 4; ++i) sizes.addItem(21 + i, juce::String(percents[i]) + " %", true, std::abs(nowPercent - percents[i]) <= 2);
+    m.addSubMenu(tr("settings.size"), sizes);
+    m.addSeparator();
+    m.addItem(31, tr("settings.allParams"), true, advanced);
+    m.addItem(32, tr("settings.learn"), true, learn);
+    juce::Component::SafePointer<SpaceReverbEditor> safe(this);
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&presetBar.getSettingsButton()), [safe, percents](int r) {
+        if (safe == nullptr || r == 0) return;
+        if (r == 11 || r == 12)
+            if (auto* prm = safe->processor.state.getParameter(pid::quality)) {
+                prm->beginChangeGesture();
+                prm->setValueNotifyingHost(prm->convertTo0to1(static_cast<float>(r - 11)));
+                prm->endChangeGesture();
+            }
+        if (r >= 21 && r <= 24) {
+            const double f = percents[r - 21] / 100.0;
+            safe->setSize(juce::roundToInt(kBaseW * f), juce::roundToInt(kBaseH * f));
+        }
+        if (r == 31) safe->setAdvanced(!safe->advanced);
+        if (r == 32) safe->setLearnMode(!safe->learn);
+    });
+}
+
+void SpaceReverbEditor::mouseEnter(const juce::MouseEvent& e) {
+    // Description of the control under the mouse: its tooltip (or a parent's), the 3D view's hint.
+    for (auto* c = e.eventComponent; c != nullptr && c != this; c = c->getParentComponent()) {
+        if (c == &roomView) { help.setText(tr("view.hint")); return; }
+        if (auto* t = dynamic_cast<juce::TooltipClient*>(c)) {
+            const auto text = t->getTooltip();
+            if (text.isNotEmpty()) { help.setText(text); return; }
+        }
+    }
+}
+
+void SpaceReverbEditor::mouseExit(const juce::MouseEvent& e) {
+    if (e.eventComponent == this) help.setText(tr(learn ? "help.learn" : "help.idle"));
+}
+
+void SpaceReverbEditor::mouseDown(const juce::MouseEvent&) {
+    // One undo step per mouse gesture: everything changed until the next click is undone together.
+    processor.undoManager.beginNewTransaction();
 }
 
 void SpaceReverbEditor::paint(juce::Graphics& g) {
     g.fillAll(ui::colours::background);
-    auto head = getLocalBounds().removeFromTop(52).reduced(16, 0);
-    g.setColour(ui::colours::text);
-    g.setFont(juce::FontOptions(22.0f, juce::Font::bold));
-    g.drawText(tr("title"), head.removeFromLeft(190), juce::Justification::centredLeft);
-    g.setColour(ui::colours::textDim);
-    g.setFont(juce::FontOptions(12.0f));
-    g.drawText(tr("subtitle"), head.removeFromLeft(200).withTrimmedTop(6), juce::Justification::centredLeft);
-    g.setColour(ui::colours::outline);
-    g.drawHorizontalLine(52, 0.0f, static_cast<float>(getWidth()));
 }
 
 void SpaceReverbEditor::resized() {
+    using SC = ui::SignalChain;
     auto r = getLocalBounds();
-    auto head = r.removeFromTop(52).reduced(16, 12);
-    head.removeFromLeft(400);
-    advancedButton.setBounds(head.removeFromRight(130));
-    head.removeFromRight(6);
-    basicButton.setBounds(head.removeFromRight(120));
-    head.removeFromRight(16);
-    status.setBounds(head);
-    r.removeFromTop(1);
-    presetBar.setBounds(r.removeFromTop(40));
+    presetBar.setBounds(r.removeFromTop(48));
+    chain.setBounds(r.removeFromTop(42));
+    help.setBounds(r.removeFromBottom(38));
+    macros.setBounds(r.removeFromBottom(104));
 
-    // The wave page brings its own control panel, so it takes the full width under the view tabs.
-    if (!wavesShown) controls.setBounds(r.removeFromRight(juce::jlimit(320, 420, getWidth() / 4)));
-    auto tabs = r.removeFromTop(34).reduced(12, 4);
-    spaceTab.setBounds(tabs.removeFromLeft(190));
-    tabs.removeFromLeft(6);
-    eqTab.setBounds(tabs.removeFromLeft(190));
-    tabs.removeFromLeft(6);
-    wavesButton.setBounds(tabs.removeFromLeft(190));
-    wavePage.setBounds(r);
-    eqView.setBounds(r);
-    response.setBounds(r.removeFromBottom(advanced ? 240 : 200));
+    if (block == SC::Waves) { wavePage.setBounds(r); return; }
+    if (block == SC::InputEq || block == SC::ReverbEq) { eqView.setBounds(r); return; }
+    controls.setBounds(r.removeFromRight(juce::jlimit(330, 420, getWidth() / 4)));
+    analysis.setBounds(r.removeFromBottom(28));
+    response.setVisible(analysis.expanded);
+    if (analysis.expanded) response.setBounds(r.removeFromBottom(advanced ? 240 : 200));
     roomView.setBounds(r);
 }
 
@@ -146,8 +205,9 @@ void SpaceReverbEditor::updateStatus(const VisualSnapshotPtr& s) {
     const bool vacuum = !selectedLiquid(processor.state) && juce::roundToInt(processor.state.getRawParameterValue(pid::medium)->load()) == 1;
     const bool busy = processor.isSimulationBusy();
     const auto error = processor.getLastSimulationError();
-    juce::String text, tip;
+    juce::String text, tip, summary;
     juce::Colour colour = ui::colours::textDim;
+    auto& status = chain.statusLabel();
 
     if (error.isNotEmpty()) {
         text = trf("status.error", {error});
@@ -161,10 +221,9 @@ void SpaceReverbEditor::updateStatus(const VisualSnapshotPtr& s) {
         if (busy) text = s->draft ? tr("status.draft") : tr("status.computing");
         else text = s->draft ? tr("status.draftOnly") : tr("status.full");
         if (!s->silent)
-            text << "   |   "
-                 << trf("status.summary", {localNumber(s->volume, 1), localNumber(s->medium.speedOfSound.value, 1),
-                                           localNumber(s->decay[4].t30S, 2), juce::String(juce::roundToInt(s->elapsedS * 1000.0))});
-        colour = busy ? ui::colours::textDim : ui::colours::text;
+            summary = trf("analysis.summary", {localNumber(s->decay[4].t30S, 2), localNumber(s->decay[4].edtS, 2), localNumber(s->volume, 1),
+                                               localNumber(s->medium.speedOfSound.value, 1), juce::String(juce::roundToInt(s->elapsedS * 1000.0))});
+        colour = busy ? ui::colours::textDim : ui::colours::text.darker(0.2f);
         for (const auto& w : s->warnings) {
             // Medium notes carry stable keys: use the engine's Polish text for them.
             juce::String t;
@@ -190,30 +249,26 @@ void SpaceReverbEditor::updateStatus(const VisualSnapshotPtr& s) {
     }
     if (status.getText() != text) status.setText(text, juce::dontSendNotification);
     status.setColour(juce::Label::textColourId, colour);
-    status.setTooltip(tip.trim());
+    status.setTooltip(tip.trim().isNotEmpty() ? tip.trim() : tr("status.tip"));
+    if (vacuum) summary = tr("status.vacuum");
+    if (analysis.text != summary) { analysis.text = summary; analysis.repaint(); }
 }
 
 void SpaceReverbEditor::timerCallback() {
+    using SC = ui::SignalChain;
     const auto s = processor.getVisualSnapshot();
     presetBar.refresh();
-    if (wavesShown) {}
-    else if (eqShown) eqView.refresh();
+    chain.refresh();
+    macros.refresh();
+    if (block == SC::Waves) wavePage.refresh();
+    else if (block == SC::InputEq || block == SC::ReverbEq) eqView.refresh();
     else {
         roomView.refresh(s);
-        response.setSnapshot(s);
-    }
-    if (s != lastSnapshot) {
-        controls.refresh(s);
-        lastSnapshot = s;
-    } else {
+        if (analysis.expanded) response.setSnapshot(s);
         controls.refresh(s); // cheap: keeps position read-outs in metres current while the room is resized
     }
+    lastSnapshot = s;
     updateStatus(s);
-    if (wavesShown) wavePage.refresh();
-    // The FALE button glows while the generator modulates the reverb (also from the room page).
-    const bool wavesOn = processor.state.getRawParameterValue(wpid::enabled)->load() > 0.5f;
-    wavesButton.setColour(juce::TextButton::textColourOffId, wavesOn ? ui::colours::accent : ui::colours::textDim);
-    wavesButton.setColour(juce::TextButton::textColourOnId, wavesOn ? ui::colours::accent.brighter(0.4f) : ui::colours::text);
 }
 
 } // namespace spacereverb

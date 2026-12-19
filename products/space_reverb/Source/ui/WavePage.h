@@ -26,6 +26,8 @@ public:
     /** Editor timer (30 Hz), only while the page is visible. */
     void refresh();
     void setAdvanced(bool a);
+    /** Learn mode: descriptions under the controls (otherwise they are tooltips, shown in the help bar). */
+    void setLearnMode(bool on);
 
     void resized() override;
     void paint(juce::Graphics& g) override;
@@ -48,6 +50,7 @@ private:
     std::unique_ptr<juce::Component> generatorTitle, sourceTitle, modTitle, note;
     int selected = 0;
     bool advanced = false;
+    bool learn = false;
 
     WaveParameterReader reader;
     space::modulation::WaveGenerator localGenerator;
