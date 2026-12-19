@@ -10,7 +10,7 @@ cp -r "SPACE REVERB.vst3" "$HOME/.vst3/"
 cp "SPACE REVERB" "$DANE/SPACE REVERB"
 chmod +x "$DANE/SPACE REVERB"
 rm -rf "$DANE/Biblioteka"; cp -r Biblioteka "$DANE/"
-cp SPACE-REVERB-instrukcja.pdf "$DANE/"
+cp SPACE-REVERB-instrukcja.* "$DANE/"
 ln -sf "$DANE/SPACE REVERB" "$HOME/.local/bin/space-reverb"
 cat > "$HOME/.local/share/applications/space-reverb.desktop" <<DESK
 [Desktop Entry]

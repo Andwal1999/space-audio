@@ -8,13 +8,23 @@ else()
   FetchContent_MakeAvailable(juce)
 endif()
 
+# macOS: Audio Unit as well (Logic, GarageBand, MainStage). Universal binary arm64 + x86_64 comes from
+# CMAKE_OSX_ARCHITECTURES (preset macos-universal).
+set(SPACE_PLUGIN_FORMATS VST3 Standalone)
+if(APPLE)
+  list(APPEND SPACE_PLUGIN_FORMATS AU)
+endif()
+
 juce_add_plugin(SpaceReverb
   COMPANY_NAME "SPACE"
   PRODUCT_NAME "SPACE REVERB"
   BUNDLE_ID "audio.space.reverb"
   PLUGIN_MANUFACTURER_CODE Spce
   PLUGIN_CODE SpRv
-  FORMATS VST3 Standalone
+  FORMATS ${SPACE_PLUGIN_FORMATS}
+  AU_MAIN_TYPE kAudioUnitType_Effect
+  MICROPHONE_PERMISSION_ENABLED TRUE
+  MICROPHONE_PERMISSION_TEXT "SPACE REVERB przetwarza dźwięk z wejścia audio (mikrofon, karta dźwiękowa)."
   IS_SYNTH FALSE
   NEEDS_MIDI_INPUT FALSE
   NEEDS_MIDI_OUTPUT FALSE

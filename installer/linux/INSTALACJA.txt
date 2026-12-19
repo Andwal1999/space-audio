@@ -5,7 +5,7 @@ CO JEST W PACZCE
   SPACE REVERB.vst3          wtyczka VST3 (do DAW: Reaper, Bitwig, Ardour, Carla itp.)
   SPACE REVERB               samodzielny program (Standalone)
   Biblioteka/                materiały, presety (pomieszczenia + 55 instrumentalnych), przykładowe sceny
-  SPACE-REVERB-instrukcja.pdf  instrukcja obsługi
+  SPACE-REVERB-instrukcja     instrukcja obsługi (PDF lub HTML)
   zainstaluj.sh / odinstaluj.sh
 
 WYMAGANIA

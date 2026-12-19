@@ -78,6 +78,23 @@ Paczka `SPACE-REVERB-<wersja>-linux-x64/`: `SPACE REVERB.vst3`, `SPACE REVERB` (
 (`INSTALACJA.txt`, `zainstaluj.sh`, `odinstaluj.sh`). Standalone na Linuksie ma ALSA i JACK (`JUCE_JACK=1`;
 libjack ładowana w czasie działania, więc nie jest wymagana). Sprawdzenie: `pluginval --strictness-level 10`.
 
+Ten sam przepis wykonuje zadanie CI **linux-package** (kontener `ubuntu:22.04`), a pakowanie robi
+`tools/release/package_linux.sh <build> <instrukcja.pdf|html> <katalog wyjściowy>`.
+
+### macOS (VST3 + AU + Standalone, universal)
+
+```bash
+cmake --preset macos-universal -DSPACE_BUILD_PLUGIN=ON   # arm64 + x86_64, macOS 11+
+cmake --build build/macos-universal -j
+tools/release/package_macos.sh build/macos-universal build/manual/instrukcja.html build/macos-package
+```
+
+Na macOS dochodzi format **AU** (`kAudioUnitType_Effect`, kody `SpRv` / `Spce`; test: `auval -v aufx SpRv Spce`).
+Bez certyfikatu Apple Developer ID paczki są podpisane *ad hoc* (`codesign -s -`), a `.pkg` jest niepodpisany: użytkownik
+zatwierdza go raz w *Prywatność i ochrona → Otwórz mimo to* (`installer/macos/INSTALACJA-macOS.txt`). Z certyfikatem
+wystarczy podmienić `--sign -` na Developer ID Application, dodać `productsign` (Developer ID Installer) i notaryzację
+(`xcrun notarytool submit … --wait`, `xcrun stapler staple`).
+
 ## Dodawanie parametru wtyczki
 
 1. **Identyfikator:** dodaj stałą w `namespace pid` w `products/space_reverb/Source/SceneParameters.h`.
@@ -108,12 +125,16 @@ Materiały: `data/materials/builtin.json` (opis pól i źródeł: [materials.md]
 - **windows:** silnik + wtyczka, testy, smoke test, zrzuty ekranu, pluginval (poziom 5), instrukcja HTML, instalator
   Inno Setup, test instalatora (cicha instalacja, sprawdzenie plików, odinstalowanie). Artefakty:
   `SPACE-REVERB-instalator` (plik .exe) i `SPACE-REVERB-windows-x64` (pliki wtyczki, spacecli, zrzuty).
+- **linux-package:** paczka tar.gz zbudowana w Ubuntu 22.04, smoke test. Artefakt `SPACE-REVERB-linux-x64`.
+- **macos:** wtyczka universal, testy silnika i wtyczki, instalator `.pkg`, test instalacji, `auval`, pluginval (VST3 i AU).
+  Artefakty `SPACE-REVERB-macos` (.pkg + `INSTALACJA-macOS.txt`) i `zrzuty-macos`.
+- **release-linux-macos:** przy tagu `v*` dokłada paczki Linux i macOS do wydania utworzonego przez zadanie Windows.
 
 Minuty Windows w GitHub są ograniczone, dlatego CI uruchamia się tylko dla pull requestów, gałęzi `main`, tagów `v*`
 i ręcznie (*Actions → CI → Run workflow*), a nie przy każdym pushu gałęzi roboczej.
 
 **Wydanie wersji:** podnieś `project(SPACE VERSION x.y.z)` w `CMakeLists.txt` (to także wersja wtyczki i instalatora),
-scal do `main`, potem utwórz tag `vX.Y.Z` na `main`. CI zbuduje instalator i opublikuje go jako GitHub Release.
+scal do `main`, potem utwórz tag `vX.Y.Z` na `main`. CI zbuduje instalator Windows, paczki Linux i macOS i opublikuje je jako GitHub Release.
 
 Instalator lokalnie (Windows, Inno Setup 6):
 

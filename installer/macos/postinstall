@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs after the files are installed: make Logic / GarageBand see the new Audio Unit without a restart.
+killall -9 AudioComponentRegistrar 2>/dev/null || true
+exit 0
