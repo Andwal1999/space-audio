@@ -39,7 +39,7 @@ struct EqRefs {
     void apply(space::render::ParametricEq& eq) const;
     space::render::EqBandSettings band(int b) const;
     bool sectionOn() const { return on->load() > 0.5f; }
-    double outputGainDb() const { return gain->load(); }
+    double outputGainDb() const;   // snapped to the 0.1 dB grid (exactly 0 for "0.0 dB")
 };
 
 /** Polish display names of the filter shapes (in space::render::EqFilterType order). */

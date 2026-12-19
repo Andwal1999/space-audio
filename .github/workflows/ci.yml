@@ -57,7 +57,7 @@ jobs:
       - name: Install tools and JUCE dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libasound2-dev libfontconfig1-dev libfreetype-dev libxrandr-dev libxinerama-dev libxcursor-dev libgl1-mesa-dev libxi-dev libxext-dev libxcomposite-dev
+          sudo apt-get install -y ninja-build libasound2-dev libfontconfig1-dev libfreetype-dev libxrandr-dev libxinerama-dev libxcursor-dev libgl1-mesa-dev libxi-dev libxext-dev libxcomposite-dev libjack-jackd2-dev
       - name: Configure
         run: cmake -S . -B build/q -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPACE_BUILD_PLUGIN=ON
       - name: Build quality test and engine tests
@@ -200,3 +200,143 @@ jobs:
             build/windows-x64/tools/spacecli/Release/spacecli.exe
             screenshots/
             quality/
+
+  # Linux user package (tar.gz). Built inside Ubuntu 22.04 (glibc 2.35) so it runs on
+  # Ubuntu 22.04+, Debian 12+, Fedora 36+. Uses the build recipe from docs/dla-programistow.md.
+  linux-package:
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    steps:
+      - name: Install tools and JUCE dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y ca-certificates xz-utils git g++-12 ninja-build cmake pkg-config python3 python3-pip libasound2-dev \
+            libfontconfig1-dev libfreetype-dev libxrandr-dev libxinerama-dev libxcursor-dev libgl1-mesa-dev \
+            libxi-dev libxext-dev libxcomposite-dev libjack-jackd2-dev
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: CC=gcc-12 CXX=g++-12 cmake -S . -B build/lp -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPACE_BUILD_PLUGIN=ON -DSPACE_BUILD_TESTS=OFF -DSPACE_BUILD_TOOLS=OFF
+      - name: Build plugin and checks
+        run: cmake --build build/lp -j --target SpaceReverb_VST3 SpaceReverb_Standalone SpaceReverbSmokeTest SpaceReverbPresetRender
+      - name: Smoke test and preset library check
+        run: |
+          ./build/lp/products/space_reverb/SpaceReverbSmokeTest_artefacts/Release/SpaceReverbSmokeTest
+          ./build/lp/products/space_reverb/SpaceReverbPresetRender_artefacts/Release/SpaceReverbPresetRender --check
+      - name: User manual (HTML)
+        run: |
+          python3 -m pip install --quiet markdown
+          V=$(sed -n 's/^project(SPACE VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          python3 tools/docs/build_manual.py build/manual/instrukcja.html --version "$V"
+      - name: Package
+        run: tools/release/package_linux.sh build/lp build/manual/instrukcja.html build/linux-package
+      - name: Required system libraries (glibc must stay at 2.35 or lower)
+        run: |
+          so="build/linux-package/SPACE-REVERB-*/SPACE REVERB.vst3/Contents/x86_64-linux/SPACE REVERB.so"
+          objdump -T $so | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SPACE-REVERB-linux-x64
+          path: |
+            build/linux-package/*.tar.gz
+            build/linux-package/*.sha256
+
+  # macOS: VST3 + Audio Unit + Standalone, universal binary (Apple Silicon + Intel), macOS 11+.
+  # No Apple Developer ID: bundles are signed ad hoc, the .pkg is unsigned (see installer/macos).
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: brew list ninja >/dev/null 2>&1 || brew install ninja
+      - name: Configure (universal arm64 + x86_64)
+        run: cmake --preset macos-universal -DSPACE_BUILD_PLUGIN=ON
+      - name: Build
+        run: cmake --build build/macos-universal -j
+      # A failed test still fails the job; the later checks run anyway so one run reports everything.
+      - name: Engine tests
+        run: ctest --test-dir build/macos-universal --output-on-failure
+      - name: Plugin smoke test and preset library check
+        if: ${{ !cancelled() }}
+        run: |
+          B=build/macos-universal/products/space_reverb
+          $B/SpaceReverbSmokeTest_artefacts/Release/SpaceReverbSmokeTest
+          $B/SpaceReverbPresetRender_artefacts/Release/SpaceReverbPresetRender --check
+      - name: Plugin quality, Liquid Wave and equalizer tests (quick)
+        if: ${{ !cancelled() }}
+        run: |
+          B=build/macos-universal/products/space_reverb
+          $B/SpaceReverbQualityTest_artefacts/Release/SpaceReverbQualityTest --quick
+          $B/SpaceReverbWaveTest_artefacts/Release/SpaceReverbWaveTest --quick
+          $B/SpaceReverbEqTest_artefacts/Release/SpaceReverbEqTest --quick
+      - name: Editor screenshots
+        continue-on-error: true
+        run: build/macos-universal/products/space_reverb/SpaceReverbEditorSnapshot_artefacts/Release/SpaceReverbEditorSnapshot screenshots
+      - name: User manual (HTML)
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -m venv .venv && .venv/bin/pip install --quiet markdown
+          V=$(sed -n 's/^project(SPACE VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          .venv/bin/python tools/docs/build_manual.py build/manual/instrukcja.html --version "$V"
+      - name: Installer (.pkg)
+        if: ${{ !cancelled() }}
+        run: tools/release/package_macos.sh build/macos-universal build/manual/instrukcja.html build/macos-package
+      - name: Installer test (install, check files and architectures)
+        if: ${{ !cancelled() }}
+        run: |
+          sudo installer -pkg build/macos-package/SPACE-REVERB-*-macos.pkg -target /
+          for f in "/Library/Audio/Plug-Ins/VST3/SPACE REVERB.vst3" "/Library/Audio/Plug-Ins/Components/SPACE REVERB.component" \
+                   "/Applications/SPACE REVERB.app" "/Library/Application Support/SPACE/SPACE REVERB/Biblioteka/materials/builtin.json" \
+                   "/Library/Application Support/SPACE/SPACE REVERB/SPACE-REVERB-instrukcja.html"; do
+            test -e "$f" || { echo "Missing after install: $f"; exit 1; }
+          done
+          lipo -info "/Library/Audio/Plug-Ins/Components/SPACE REVERB.component/Contents/MacOS/SPACE REVERB" | grep -q "x86_64 arm64\|arm64 x86_64"
+          lipo -info "/Applications/SPACE REVERB.app/Contents/MacOS/SPACE REVERB"
+      - name: auval (Audio Unit validation, installed plugin)
+        if: ${{ !cancelled() }}
+        run: |
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 2
+          auval -a | grep -i space || true
+          auval -strict -v aufx SpRv Spce | tee auval.log
+          grep -q "AU VALIDATION SUCCEEDED" auval.log
+      - name: pluginval (strictness 5, VST3 and AU)
+        if: ${{ !cancelled() }}
+        run: |
+          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pluginval.zip -d pluginval
+          PV=pluginval/pluginval.app/Contents/MacOS/pluginval
+          $PV --strictness-level 5 --skip-gui-tests --validate "/Library/Audio/Plug-Ins/VST3/SPACE REVERB.vst3"
+          $PV --strictness-level 5 --skip-gui-tests --validate "/Library/Audio/Plug-Ins/Components/SPACE REVERB.component"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: SPACE-REVERB-macos
+          path: |
+            build/macos-package/*.pkg
+            build/macos-package/*.sha256
+            build/macos-package/INSTALACJA-macOS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zrzuty-macos
+          path: screenshots/
+
+  # Version tags: add the Linux and macOS packages to the release the Windows job creates.
+  release-linux-macos:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux-package, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: pkg
+          pattern: SPACE-REVERB-{linux-x64,macos}
+          merge-multiple: true
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.ref_name }}" pkg/* --repo "${{ github.repository }}"

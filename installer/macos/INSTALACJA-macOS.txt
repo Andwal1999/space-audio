@@ -1,0 +1,55 @@
+SPACE REVERB @VERSION@ dla macOS - instalacja
+=============================================
+
+CO JEST W PACZCE
+  SPACE-REVERB-@VERSION@-macos.pkg   instalator: VST3 + Audio Unit + program Standalone
+                                    (jeden plik dla Maców z Apple Silicon M1/M2/M3/M4 i Intel)
+  Wymagany macOS 11 (Big Sur) lub nowszy.
+
+INSTALACJA
+  1. Kliknij dwa razy plik SPACE-REVERB-@VERSION@-macos.pkg.
+  2. Instalator NIE jest podpisany certyfikatem Apple, więc macOS go zablokuje
+     ("nie można otworzyć, ponieważ pochodzi od niezidentyfikowanego dewelopera"
+     albo "Apple nie może sprawdzić..."). Kliknij "Gotowe" / "OK" - to normalne.
+  3. Otwórz Ustawienia systemowe > Prywatność i ochrona, przewiń do sekcji "Ochrona".
+     Jest tam napis o zablokowanym pliku SPACE-REVERB...pkg i przycisk "Otwórz mimo to".
+     Kliknij go i potwierdź hasłem (albo Touch ID).
+     (macOS 13 i starsze: wystarczy też kliknąć plik prawym przyciskiem > Otwórz > Otwórz.)
+  4. Przejdź przez instalator (wymaga hasła administratora).
+  5. Uruchom ponownie DAW albo każ mu przeskanować wtyczki.
+
+  Sposób z Terminala (zamiast kroków 2-3):
+     xattr -d com.apple.quarantine ~/Downloads/SPACE-REVERB-@VERSION@-macos.pkg
+     sudo installer -pkg ~/Downloads/SPACE-REVERB-@VERSION@-macos.pkg -target /
+
+GDZIE SĄ PLIKI
+  wtyczka VST3:       /Library/Audio/Plug-Ins/VST3/SPACE REVERB.vst3
+  wtyczka Audio Unit: /Library/Audio/Plug-Ins/Components/SPACE REVERB.component  (Logic, GarageBand)
+  program:            /Applications/SPACE REVERB.app
+  biblioteka:         /Library/Application Support/SPACE/SPACE REVERB/Biblioteka
+  instrukcja:         /Library/Application Support/SPACE/SPACE REVERB/SPACE-REVERB-instrukcja.html
+  Twoje presety:      ~/Library/SPACE/SPACE REVERB/Presety   (przycisk "Folder" we wtyczce)
+
+JEŚLI COŚ NIE DZIAŁA
+  - Program SPACE REVERB.app się nie otwiera: Ustawienia systemowe > Prywatność i ochrona >
+    "Otwórz mimo to" (jak przy instalatorze) albo w Terminalu:
+       xattr -dr com.apple.quarantine "/Applications/SPACE REVERB.app"
+  - Logic nie widzi wtyczki: Logic Pro > Ustawienia > Plug-in Manager > "Reset & Rescan Selection".
+    Sprawdzenie w Terminalu:  auval -v aufx SpRv Spce   (na końcu powinno być "AU VALIDATION SUCCEEDED")
+  - Standalone przy pierwszym uruchomieniu pyta o dostęp do mikrofonu - zezwól, inaczej
+    nie dostanie dźwięku z wejścia. Zmiana później: Ustawienia > Prywatność i ochrona > Mikrofon.
+  - Urządzenie audio w programie: "Options" > "Audio/MIDI Settings" (napisy z biblioteki JUCE, po angielsku).
+
+ODINSTALOWANIE
+  W Terminalu:
+    sudo rm -rf "/Library/Audio/Plug-Ins/VST3/SPACE REVERB.vst3" \
+                "/Library/Audio/Plug-Ins/Components/SPACE REVERB.component" \
+                "/Applications/SPACE REVERB.app" \
+                "/Library/Application Support/SPACE/SPACE REVERB"
+    sudo pkgutil --forget audio.space.reverb.pkg
+  Twoje presety (~/Library/SPACE/SPACE REVERB/Presety) zostają.
+
+UWAGA
+  Wersja dla macOS jest budowana automatycznie na serwerach GitHub (Mac z Apple Silicon)
+  i sprawdzana testami (auval, pluginval, testy silnika), ale nie była jeszcze
+  testowana przez człowieka na prawdziwym Macu. Prosimy o zgłaszanie problemów.

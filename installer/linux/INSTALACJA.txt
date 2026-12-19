@@ -1,0 +1,50 @@
+SPACE REVERB 0.2.0 dla Linuksa (x64) - instalacja
+=================================================
+
+CO JEST W PACZCE
+  SPACE REVERB.vst3          wtyczka VST3 (do DAW: Reaper, Bitwig, Ardour, Carla itp.)
+  SPACE REVERB               samodzielny program (Standalone)
+  Biblioteka/                materiały, presety (pomieszczenia + 55 instrumentalnych), przykładowe sceny
+  SPACE-REVERB-instrukcja     instrukcja obsługi (PDF lub HTML)
+  zainstaluj.sh / odinstaluj.sh
+
+WYMAGANIA
+  - Linux 64-bit (x86_64), glibc 2.35 lub nowsza i libstdc++ z GCC 12 lub nowszego.
+    Sprawdzone: Ubuntu 22.04 i 24.04.
+    Powinno działać też na: Linux Mint 21+, Pop!_OS 22.04+, Debian 12+, Fedora 36+,
+    openSUSE Tumbleweed, Arch/Manjaro (nowsze glibc).
+    NIE zadziała na: Ubuntu 20.04, Debian 11 i starszych (za stara glibc).
+    Swoją wersję sprawdzisz poleceniem:  ldd --version
+  - Biblioteki systemowe (zwykle już są w systemie z pulpitem):
+      Ubuntu / Debian / Mint:  sudo apt install libfontconfig1 libfreetype6 libasound2
+                               (na Ubuntu 24.04 ten ostatni nazywa się libasound2t64)
+      Fedora:                  sudo dnf install fontconfig freetype alsa-lib
+      Arch / Manjaro:          sudo pacman -S fontconfig freetype2 alsa-lib
+  - Program Standalone gra przez ALSA lub JACK (PipeWire udostępnia oba).
+    Urządzenie audio wybierasz w "Options" > "Audio/MIDI Settings" w lewym górnym rogu okna.
+
+INSTALACJA (bez sudo, tylko dla Ciebie)
+  1. Rozpakuj:   tar xzf SPACE-REVERB-0.2.0-linux-x64.tar.gz
+  2. Wejdź:      cd SPACE-REVERB-0.2.0-linux-x64
+  3. Zainstaluj: ./zainstaluj.sh
+  4. W DAW przeskanuj wtyczki (folder ~/.vst3 jest standardowy, większość DAW go zna).
+
+  Ręcznie: skopiuj folder "SPACE REVERB.vst3" do ~/.vst3/
+  (dla wszystkich użytkowników: sudo cp -r "SPACE REVERB.vst3" /usr/lib/vst3/ ).
+
+GDZIE SĄ PLIKI
+  wtyczka:             ~/.vst3/SPACE REVERB.vst3
+  program:             ~/.local/share/SPACE/SPACE REVERB/SPACE REVERB  (polecenie: space-reverb)
+  Twoje presety:       ~/.config/SPACE/SPACE REVERB/Presety   (przycisk "Folder" we wtyczce)
+  Presety wbudowane są wkompilowane we wtyczkę; kopia w Biblioteka/presets jest tylko do wglądu.
+
+ODINSTALOWANIE
+  ./odinstaluj.sh   (Twoje presety zostają)
+
+UWAGI
+  - Wtyczka nie jest podpisana; to normalne na Linuksie.
+  - Napisy "Options", "Audio/MIDI Settings" w programie Standalone pochodzą z biblioteki JUCE
+    i są po angielsku (tak samo jak w wersji Windows).
+  - Jeśli DAW nie widzi wtyczki: sprawdź, czy w ustawieniach DAW jest ścieżka ~/.vst3,
+    i uruchom w terminalu:  ldd ~/.vst3/"SPACE REVERB.vst3"/Contents/x86_64-linux/"SPACE REVERB.so" | grep "not found"
+    Każda linia "not found" to brakująca biblioteka do doinstalowania.

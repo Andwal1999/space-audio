@@ -57,7 +57,43 @@ Wynik: `build/windows-x64/products/space_reverb/SpaceReverb_artefacts/Release/VS
 Na Windows runtime MSVC jest linkowany statycznie, więc użytkownik nie potrzebuje pakietu Visual C++ Redistributable.
 
 Linux (wtyczka, zrzuty): potrzebne pakiety `libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libfreetype-dev
-libasound2-dev libfontconfig1-dev libgl1-mesa-dev` oraz `xvfb` do zrzutów.
+libasound2-dev libfontconfig1-dev libgl1-mesa-dev libjack-jackd2-dev` oraz `xvfb` do zrzutów.
+
+### Paczka Linux (tar.gz)
+
+Wydanie dla użytkowników budujemy w kontenerze **Ubuntu 22.04** (glibc 2.35, `g++-12`), żeby działało
+na Ubuntu 22.04+, Debianie 12+, Fedorze 36+ itd. Budowa na nowszym systemie podnosi wymaganą wersję glibc.
+
+```bash
+docker run --rm -v $PWD:/src -v /tmp/out:/out ubuntu:22.04 bash -c '
+  apt-get update && apt-get install -y g++-12 ninja-build cmake git pkg-config libasound2-dev \
+    libfontconfig1-dev libfreetype-dev libxrandr-dev libxinerama-dev libxcursor-dev libgl1-mesa-dev \
+    libxi-dev libxext-dev libxcomposite-dev libjack-jackd2-dev &&
+  CC=gcc-12 CXX=g++-12 cmake -S /src -B /out/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPACE_BUILD_PLUGIN=ON &&
+  cmake --build /out/build'
+```
+
+Paczka `SPACE-REVERB-<wersja>-linux-x64/`: `SPACE REVERB.vst3`, `SPACE REVERB` (Standalone; oba po `strip --strip-unneeded`),
+`Biblioteka/` (= `data/` + `examples/scenes` jako `sceny/`), instrukcja PDF oraz pliki z `installer/linux/`
+(`INSTALACJA.txt`, `zainstaluj.sh`, `odinstaluj.sh`). Standalone na Linuksie ma ALSA i JACK (`JUCE_JACK=1`;
+libjack ładowana w czasie działania, więc nie jest wymagana). Sprawdzenie: `pluginval --strictness-level 10`.
+
+Ten sam przepis wykonuje zadanie CI **linux-package** (kontener `ubuntu:22.04`), a pakowanie robi
+`tools/release/package_linux.sh <build> <instrukcja.pdf|html> <katalog wyjściowy>`.
+
+### macOS (VST3 + AU + Standalone, universal)
+
+```bash
+cmake --preset macos-universal -DSPACE_BUILD_PLUGIN=ON   # arm64 + x86_64, macOS 11+
+cmake --build build/macos-universal -j
+tools/release/package_macos.sh build/macos-universal build/manual/instrukcja.html build/macos-package
+```
+
+Na macOS dochodzi format **AU** (`kAudioUnitType_Effect`, kody `SpRv` / `Spce`; test: `auval -v aufx SpRv Spce`).
+Bez certyfikatu Apple Developer ID paczki są podpisane *ad hoc* (`codesign -s -`), a `.pkg` jest niepodpisany: użytkownik
+zatwierdza go raz w *Prywatność i ochrona → Otwórz mimo to* (`installer/macos/INSTALACJA-macOS.txt`). Z certyfikatem
+wystarczy podmienić `--sign -` na Developer ID Application, dodać `productsign` (Developer ID Installer) i notaryzację
+(`xcrun notarytool submit … --wait`, `xcrun stapler staple`).
 
 ## Dodawanie parametru wtyczki
 
@@ -89,12 +125,16 @@ Materiały: `data/materials/builtin.json` (opis pól i źródeł: [materials.md]
 - **windows:** silnik + wtyczka, testy, smoke test, zrzuty ekranu, pluginval (poziom 5), instrukcja HTML, instalator
   Inno Setup, test instalatora (cicha instalacja, sprawdzenie plików, odinstalowanie). Artefakty:
   `SPACE-REVERB-instalator` (plik .exe) i `SPACE-REVERB-windows-x64` (pliki wtyczki, spacecli, zrzuty).
+- **linux-package:** paczka tar.gz zbudowana w Ubuntu 22.04, smoke test. Artefakt `SPACE-REVERB-linux-x64`.
+- **macos:** wtyczka universal, testy silnika i wtyczki, instalator `.pkg`, test instalacji, `auval`, pluginval (VST3 i AU).
+  Artefakty `SPACE-REVERB-macos` (.pkg + `INSTALACJA-macOS.txt`) i `zrzuty-macos`.
+- **release-linux-macos:** przy tagu `v*` dokłada paczki Linux i macOS do wydania utworzonego przez zadanie Windows.
 
 Minuty Windows w GitHub są ograniczone, dlatego CI uruchamia się tylko dla pull requestów, gałęzi `main`, tagów `v*`
 i ręcznie (*Actions → CI → Run workflow*), a nie przy każdym pushu gałęzi roboczej.
 
 **Wydanie wersji:** podnieś `project(SPACE VERSION x.y.z)` w `CMakeLists.txt` (to także wersja wtyczki i instalatora),
-scal do `main`, potem utwórz tag `vX.Y.Z` na `main`. CI zbuduje instalator i opublikuje go jako GitHub Release.
+scal do `main`, potem utwórz tag `vX.Y.Z` na `main`. CI zbuduje instalator Windows, paczki Linux i macOS i opublikuje je jako GitHub Release.
 
 Instalator lokalnie (Windows, Inno Setup 6):
 
