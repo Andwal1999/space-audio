@@ -1,7 +1,7 @@
 # Korekcja (EQ) i analizator widma
 
-Nad widokiem sali są dwa przyciski: **PRZESTRZEŃ (3D)** (sala, odpowiedź impulsowa) i **KOREKCJA (EQ)**.
-W widoku korekcji są dwa niezależne korektory parametryczne:
+W łańcuchu sygnału są dwa bloki korekcji: **KOREKCJA WEJŚCIA** (pierwszy) i **KOREKCJA POGŁOSU** (czwarty).
+Kliknięcie bloku otwiera korektor, a okrągły przełącznik na bloku go włącza lub wyłącza. To dwa niezależne korektory parametryczne:
 
 - **WEJŚCIE** – koryguje sygnał wejściowy przed wszystkim. Zmianę słychać w sygnale suchym (Dry)
   i w tym, co trafia do symulowanej sali (np. filtr górnoprzepustowy usuwa dudnienie z pogłosu i z oryginału).

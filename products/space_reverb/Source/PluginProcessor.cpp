@@ -9,10 +9,11 @@ namespace spacereverb {
 SpaceReverbProcessor::SpaceReverbProcessor()
     : AudioProcessor(BusesProperties().withInput("Input", juce::AudioChannelSet::stereo(), true)
                                       .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "SPACE_REVERB", createParameterLayout()),
+      state(*this, &undoManager, "SPACE_REVERB", createParameterLayout()),
       worker(*this) {
     for (const auto& id : sceneParameterIds()) state.addParameterListener(id, this);
-    presets.onBeforeApply = [this] { worker.markPresetChange(); };
+    // A preset change is one undo step, separate from the edits before it.
+    presets.onBeforeApply = [this] { undoManager.beginNewTransaction(); worker.markPresetChange(); };
     inputEqRefs.bind(state, eq::Target::Input);
     reverbEqRefs.bind(state, eq::Target::Reverb);
     worker.startThread(juce::Thread::Priority::normal); // low priority starved the simulation under DAW load
@@ -347,7 +348,24 @@ void SpaceReverbProcessor::getStateInformation(juce::MemoryBlock& destData) {
 
 void SpaceReverbProcessor::setStateInformation(const void* data, int sizeInBytes) {
     if (auto xml = getXmlFromBinary(data, sizeInBytes))
-        if (xml->hasTagName(state.state.getType())) { worker.markPresetChange(); state.replaceState(juce::ValueTree::fromXml(*xml)); }
+        if (xml->hasTagName(state.state.getType())) {
+            worker.markPresetChange();
+            state.replaceState(juce::ValueTree::fromXml(*xml));
+            undoManager.clearUndoHistory(); // the old steps belong to a state that is gone
+        }
+    worker.markDirty();
+}
+
+void SpaceReverbProcessor::selectComparisonSlot(int slot) {
+    slot = juce::jlimit(0, 1, slot);
+    if (slot == comparisonSlot) return;
+    comparison[static_cast<std::size_t>(comparisonSlot)] = state.copyState();
+    auto& target = comparison[static_cast<std::size_t>(slot)];
+    comparisonSlot = slot;
+    if (!target.isValid()) return; // first use: the new slot starts with the current settings
+    worker.markPresetChange();
+    state.replaceState(target.createCopy());
+    undoManager.clearUndoHistory();
     worker.markDirty();
 }
 

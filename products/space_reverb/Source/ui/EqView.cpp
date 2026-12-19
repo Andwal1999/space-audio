@@ -581,6 +581,13 @@ void EqView::paint(juce::Graphics& g) { g.fillAll(colours::background); }
 
 void EqView::resized() {
     auto r = getLocalBounds().reduced(12, 8);
+    if (!inputTab.isVisible()) {
+        // Page chosen by the signal chain: the analyser switch sits on the page's first row, at the right.
+        analyser.setBounds(r.getRight() - 190, r.getY(), 190, 30);
+        inputPage.setBounds(r);
+        reverbPage.setBounds(r);
+        return;
+    }
     auto top = r.removeFromTop(30);
     inputTab.setBounds(top.removeFromLeft(190));
     top.removeFromLeft(6);

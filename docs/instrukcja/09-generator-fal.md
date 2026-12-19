@@ -1,15 +1,15 @@
 # Generator fal Liquid Wave
 
-Zakładka **FALE** (obok PRZESTRZEŃ (3D) i KOREKCJA (EQ)) otwiera generator fal. Na powierzchni cieczy („basenie”) do czterech źródeł wytwarza
+Blok **FALE** w łańcuchu sygnału (między PRZESTRZENIĄ a KOREKCJĄ POGŁOSU) otwiera generator fal. Na powierzchni cieczy („basenie”) do czterech źródeł wytwarza
 fale, a pogłos odczytuje powierzchnię w jednym miejscu, **punkcie odczytu** (biały celownik). Wysokość fali w tym
-punkcie, od −1 (dolina) do +1 (grzbiet), na bieżąco zmienia wybrane cechy pogłosu. Zakładka FALE świeci na niebiesko,
-gdy generator działa, także gdy oglądasz salę albo korekcję. Kliknij FALE ponownie, aby wrócić do poprzedniego widoku.
+punkcie, od −1 (dolina) do +1 (grzbiet), na bieżąco zmienia wybrane cechy pogłosu. Okrągły przełącznik na bloku FALE włącza
+generator (zielony = działa) i widać go także, gdy oglądasz salę albo korekcję.
 
 ![Generator fal: cztery źródła, powierzchnia cieczy i sygnał modulacji](img/waves_on.png)
 
 ## Jak zacząć
 
-1. Kliknij **FALE** i zaznacz **Generator fal: włączone**.
+1. Kliknij blok **FALE** i włącz jego okrągły przełącznik (albo zaznacz **Generator fal: włączone**).
 2. Domyślnie działa jedno źródło (FALA 1, fala koncentryczna 0,5 Hz). Fale zmieniają poziom pogłosu (±8 dB),
    jego jasność (±3 dB), szerokość (30 %) i położenie (50 %). Średnia głośność pogłosu zostaje taka sama jak bez fal.
    Ponieważ fale działają tylko na pogłos, przy głośnym sygnale suchym efekt jest słabszy; najlepiej słychać go
@@ -38,7 +38,7 @@ gdy generator działa, także gdy oglądasz salę albo korekcję. Kliknij FALE p
 - **Faza:** przesunięcie fali w czasie; dwa źródła o różnej fazie mogą się wzmacniać albo wygaszać.
 - **Tłumienie:** jak szybko fale słabną z odległością (zmarszczki i uderzenia także z czasem).
 - **Turbulencja:** nieregularne zaburzenie cieczy, fale stają się niespokojne.
-- **Położenie X / Y** (tryb ZAAWANSOWANY): to samo, co przeciąganie kropki w widoku.
+- **Położenie X / Y** (ustawienia → *Pokaż wszystkie parametry*): to samo, co przeciąganie kropki w widoku.
 
 **Mieszanie fal:** *Suma* (fale nakładają się jak na wodzie), *Iloczyn* (fale modulują się nawzajem, rytmicznie)
 albo *Przewaga najsilniejszej fali*.

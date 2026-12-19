@@ -1,11 +1,11 @@
-# Zakładki i ustawienia
+# Sekcje i ustawienia
 
-Opis wszystkich ustawień. Kolumna „Tryb” mówi, czy ustawienie widać już w trybie PODSTAWOWY (P),
-czy tylko w ZAAWANSOWANY (Z).
+Opis wszystkich ustawień inspektora (prawa strona okna). Kolumna „Tryb” mówi, czy ustawienie widać od razu (P),
+czy dopiero po kliknięciu **Więcej (N)** na końcu sekcji albo po włączeniu *Pokaż wszystkie parametry* w ustawieniach (Z).
 
-## POMIESZCZENIE
+## KSZTAŁT I WYMIARY
 
-![Zakładka POMIESZCZENIE](img/editor_advanced.png)
+![Inspektor ze wszystkimi parametrami](img/editor_advanced.png)
 
 | Ustawienie | Zakres (domyślnie) | Tryb | Co robi |
 | --- | --- | --- | --- |
@@ -40,7 +40,6 @@ i kopuły (kula brzmi długo i „metalicznie”, bo prawie nie rozprasza: to fi
 
 ## MATERIAŁY
 
-![Zakładka MATERIAŁY](img/editor_tab1.png)
 
 | Ustawienie | Tryb | Co robi |
 | --- | --- | --- |
@@ -68,7 +67,7 @@ zjawisko fizyczne, a nie błąd.
 
 ## OŚRODEK
 
-![Zakładka OŚRODEK](img/editor_tab2.png)
+![Sekcja OŚRODEK z cieczą](img/editor_liquid_water.png)
 
 | Ustawienie | Zakres (domyślnie) | Tryb | Co robi |
 | --- | --- | --- | --- |
@@ -84,35 +83,34 @@ zjawisko fizyczne, a nie błąd.
 | Lustro cieczy u góry | wył./wł. (wył.) | P | Sufit staje się powierzchnią cieczy (nad nią gaz), jak w basenie lub zbiorniku. |
 
 Pod ustawieniami silnik wypisuje obliczone wielkości: prędkość dźwięku c, gęstość ρ, impedancję Z, wykładnik γ
-(w trybie ZAAWANSOWANY także pochłanianie w gazie przy 1, 4 i 16 kHz). Dla cieczy wypisuje też temperaturę i ciśnienie
+(po rozwinięciu „Więcej” także pochłanianie w gazie przy 1, 4 i 16 kHz). Dla cieczy wypisuje też temperaturę i ciśnienie
 naprawdę użyte w obliczeniach. Więcej w rozdziale „Gazy, próżnia i ciecze”.
 
-## ŹRÓDŁO i SŁUCHACZ
-
-![Zakładka ŹRÓDŁO](img/editor_tab3.png)
+## POZYCJE (źródło i słuchacz)
 
 | Ustawienie | Zakres (domyślnie) | Tryb | Co robi |
 | --- | --- | --- | --- |
-| Źródło X / Y | 5–95 % (25 % / 50 %) | P | Położenie źródła wzdłuż długości / szerokości, jako procent wymiaru (obok w metrach). |
+| Źródło X / Y | 5–95 % (25 % / 50 %) | P | Położenie źródła wzdłuż długości / szerokości (pokazane w metrach; wpisz „%”, aby podać procent wymiaru). |
 | Źródło Z | 5–95 % (45 %) | Z | Wysokość źródła nad podłogą. |
 | Słuchacz X / Y | 5–95 % (70 % / 50 %) | P | Położenie pary mikrofonów. |
 | Słuchacz Z | 5–95 % (45 %) | Z | Wysokość mikrofonów. |
-| Rozstaw mikrofonów (AB) | 0–2 m (0,4 m) | Z | Odległość lewego i prawego mikrofonu dookólnego. 0 m = mono, więcej = szersza stereofonia. |
+| Rozstaw mikrofonów (AB) | 0–2 m (0,4 m) | Z (i pokrętło STEREO) | Odległość lewego i prawego mikrofonu dookólnego. 0 m = mono, więcej = szersza stereofonia. |
 
-Położenia podaje się w procentach, więc przy zmianie wymiarów sali źródło i mikrofony zostają w tym samym miejscu
-względem ścian. Najwygodniej przesuwać je myszą w widoku 3D.
-
-![Zakładka SŁUCHACZ](img/editor_tab4.png)
+Położenia są zapisane jako procent wymiaru sali, więc przy zmianie wymiarów sali źródło i mikrofony zostają w tym samym miejscu
+względem ścian. Najwygodniej przesuwać je myszą w widoku 3D albo pokrętłem ODLEGŁOŚĆ.
 
 ## MIKS
 
-![Zakładka MIKS](img/editor_tab5.png)
+Blok **MIKS** w łańcuchu sygnału otwiera tę sekcję. Suchy i Mokry są też zawsze pod ręką jako pokrętła na dole okna,
+a jakość symulacji w ustawieniach (koło zębate).
+
+![Sekcja MIKS](img/editor_mix.png)
 
 | Ustawienie | Zakres (domyślnie) | Tryb | Co robi |
 | --- | --- | --- | --- |
-| Dry (sygnał oryginalny) | −60…0 dB (0 dB) | P | Poziom sygnału wejściowego. Jest poza symulacją, więc słychać go także w próżni. |
-| Wet (pogłos) | −60…+12 dB (−6 dB) | P | Poziom symulowanej sali (odbicia i pogłos). |
-| Jakość symulacji | Szkic / Pełna (Pełna) | Z | Szkic: szybki podgląd (4000 promieni, odbicia do 2. rzędu). Pełna: po szkicu liczona jest dokładna wersja (30 000 promieni, odbicia do 3. rzędu). |
+| Suchy (Dry) | −60…0 dB (0 dB) | P | Poziom sygnału wejściowego. Jest poza symulacją, więc słychać go także w próżni. |
+| Mokry (Wet) | −60…+12 dB (−6 dB) | P | Poziom symulowanej sali (odbicia i pogłos). |
+| Jakość symulacji | Szkic / Pełna (Pełna) | P | Szkic: szybki podgląd (4000 promieni, odbicia do 2. rzędu). Pełna: po szkicu liczona jest dokładna wersja (30 000 promieni, odbicia do 3. rzędu). |
 
 Przy dużych salach i pełnej jakości obliczenia trwają dłużej (do kilku sekund). Dźwięk w tym czasie nie zatrzymuje się:
 gra poprzednia wersja sali, aż gotowa będzie nowa.

@@ -128,9 +128,11 @@ public:
     void resized() override;
     void paint(juce::Graphics& g) override;
     void visibilityChanged() override;
+    /** 0 = INPUT, 1 = REVERB equalizer. The editor's signal chain picks the page, so the view's own tabs are hidden. */
+    void show(int page);
+    void setTabsVisible(bool v) { inputTab.setVisible(v); reverbTab.setVisible(v); }
 
 private:
-    void show(int page);
     SpaceReverbProcessor& processor;
     juce::TextButton inputTab, reverbTab;
     juce::ToggleButton analyser;

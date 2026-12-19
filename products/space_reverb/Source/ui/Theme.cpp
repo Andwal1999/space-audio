@@ -60,6 +60,12 @@ juce::Font SpaceLookAndFeel::getTextButtonFont(juce::TextButton&, int h) {
     return juce::Font(juce::FontOptions(juce::jmin(13.0f, static_cast<float>(h) * 0.55f), juce::Font::bold));
 }
 
+juce::Font SpaceLookAndFeel::getComboBoxFont(juce::ComboBox& box) {
+    return juce::Font(juce::FontOptions(juce::jmin(13.5f, static_cast<float>(box.getHeight()) * 0.6f)));
+}
+
+juce::Font SpaceLookAndFeel::getPopupMenuFont() { return juce::Font(juce::FontOptions(14.0f)); }
+
 juce::Label* SpaceLookAndFeel::createSliderTextBox(juce::Slider& s) {
     auto* l = LookAndFeel_V4::createSliderTextBox(s);
     if (s.isBar()) {  // value written on the bar itself (equalizer bands): no box around it

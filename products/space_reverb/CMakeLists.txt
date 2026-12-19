@@ -26,7 +26,7 @@ target_sources(SpaceReverb PRIVATE
   Source/VisualSnapshot.cpp Source/Presets.cpp
   Source/ui/Strings.cpp Source/ui/Theme.cpp Source/ui/RoomView3D.cpp Source/ui/ResponseView.cpp Source/ui/ControlPanel.cpp Source/ui/PresetBar.cpp
   Source/wave/WaveParameters.cpp Source/ui/WaveView.cpp Source/ui/WavePage.cpp
-  Source/eq/EqParameters.cpp Source/ui/EqView.cpp)
+  Source/eq/EqParameters.cpp Source/ui/EqView.cpp Source/ui/SignalChain.cpp Source/ui/MacroBar.cpp)
 
 # Built-in preset libraries (data/presets/builtin.json: spaces, instrumenty.json: instruments) embedded in the binary.
 juce_add_binary_data(SpaceReverbPresetData HEADER_NAME BinaryData.h NAMESPACE BinaryData
