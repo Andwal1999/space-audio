@@ -1,6 +1,8 @@
 // LIQUID WAVE GENERATOR: audit measurement (docs/reports/audit-2026-12.md, point 6E).
 //
-//   SpaceReverbWaveAudit [--csv file] [--seconds s]
+//   SpaceReverbWaveAudit [--csv file] [--seconds s] [--render dir --input file.wav]
+//
+// --render: listening files in the default mix: generator off, the earlier defaults, the current defaults.
 //
 // Identical input through two identical plugin instances: generator OFF vs ON. Only the generator
 // settings differ. Measured on the whole output (Dry + Wet, as a user hears it) and on the reverb alone:
@@ -14,6 +16,7 @@
 #include "space/core/Random.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -280,6 +283,53 @@ void impulseResponses(Rig& rig, const std::function<void(SpaceReverbProcessor&)>
     if (csv != nullptr) std::fprintf(csv, "IR;%s;%.2f;%.2f;%.2f\n", name, worstVsOff, worstSpread, offSpread);
 }
 
+
+bool writeWav(const juce::File& f, const Stereo& ch, double fs) {
+    f.deleteFile();
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::OutputStream> os = std::make_unique<juce::FileOutputStream>(f);
+    const auto opts = juce::AudioFormatWriterOptions{}.withSampleRate(fs).withNumChannels(2).withBitsPerSample(24);
+    auto writer = wav.createWriterFor(os, opts);
+    if (writer == nullptr) return false;
+    juce::AudioBuffer<float> buf(2, static_cast<int>(ch[0].size()));
+    for (int c = 0; c < 2; ++c) buf.copyFrom(c, 0, ch[static_cast<std::size_t>(c)].data(), buf.getNumSamples());
+    return writer->writeFromAudioSampleBuffer(buf, 0, buf.getNumSamples());
+}
+
+/** Listening files in the plugin's default room and mix: off, earlier defaults (before the audit), current defaults. */
+void render(const juce::File& dir, const juce::File& input) {
+    const double fs = 48000.0;
+    const int block = 256;
+    Stereo x;
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> r(fm.createReaderFor(input));
+    if (r == nullptr || std::abs(r->sampleRate - fs) > 1.0) { check(false, "plik wejściowy 48 kHz: " + input.getFullPathName().toStdString()); return; }
+    juce::AudioBuffer<float> b(2, static_cast<int>(r->lengthInSamples));
+    r->read(&b, 0, b.getNumSamples(), 0, true, true);
+    x = {std::vector<float>(b.getReadPointer(0), b.getReadPointer(0) + b.getNumSamples()),
+         std::vector<float>(b.getReadPointer(1), b.getReadPointer(1) + b.getNumSamples())};
+    for (auto& ch : x) ch.resize(ch.size() + static_cast<std::size_t>(2.0 * fs), 0.0f);
+    dir.createDirectory();
+    const auto stem = input.getFileNameWithoutExtension();
+    struct Variant { const char* file; std::function<void(SpaceReverbProcessor&)> setup; };
+    const Variant variants[] = {
+        {"1_generator_wylaczony", [](SpaceReverbProcessor& p) { setParam(p, wpid::enabled, 0.0f); }},
+        {"2_dawne_domyslne", [](SpaceReverbProcessor& p) {
+             setParam(p, wpid::enabled, 1.0f);
+             setParam(p, wpid::probeX, 0.35f); setParam(p, wpid::probeY, -0.1f); setParam(p, wpid::source(0, "damping"), 20.0f);
+             setParam(p, wpid::modWet, 4.0f); setParam(p, wpid::modBrightness, 0.0f); setParam(p, wpid::modWidth, 0.0f); setParam(p, wpid::modPan, 30.0f); }},
+        {"3_nowe_domyslne", [](SpaceReverbProcessor& p) { setParam(p, wpid::enabled, 1.0f); }},
+    };
+    for (const auto& v : variants) {
+        auto p = makeProcessor(fs, block);
+        v.setup(*p);
+        check(settle(*p, block), std::string("symulacja gotowa: ") + v.file);
+        const auto y = run(*p, x, block);
+        check(writeWav(dir.getChildFile(stem + "_" + v.file + ".wav"), y, fs), std::string("zapisano ") + v.file);
+    }
+}
+
 std::vector<Case> cases() {
     std::vector<Case> v;
     v.push_back({"domyślne (tylko włączony)", [](SpaceReverbProcessor&) {}});
@@ -307,6 +357,13 @@ int main(int argc, char** argv) {
         const std::string a = argv[i];
         if (a == "--csv" && i + 1 < argc) csv = std::fopen(argv[++i], "w");
         else if (a == "--seconds" && i + 1 < argc) seconds = std::atof(argv[++i]);
+        else if (a == "--render" && i + 2 < argc) {
+            const auto dir = juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(argv[++i]));
+            std::string in;
+            if (std::string(argv[i + 1]) == "--input" && i + 2 < argc) { in = argv[i + 2]; i += 2; }
+            render(dir, juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(in.c_str())));
+            return failures == 0 ? 0 : 1;
+        }
     }
     if (csv != nullptr) std::fprintf(csv, "miks;przypadek;m_min;m_max;roznica_rms_db;maks_roznica_dbfs;korelacja;widmo_maks_db;modulacja_pp_db;balans_pp_db;sredni_poziom_db\n");
     const auto x = programme(48000.0, seconds, 3);

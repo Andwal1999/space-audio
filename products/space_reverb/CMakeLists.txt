@@ -88,4 +88,4 @@ target_link_libraries(SpaceReverbPresetSwitchBench PRIVATE SpaceReverb juce::juc
 juce_add_console_app(SpaceReverbWaveAudit PRODUCT_NAME "SpaceReverbWaveAudit")
 target_sources(SpaceReverbWaveAudit PRIVATE Tests/WaveAudit.cpp)
 target_compile_definitions(SpaceReverbWaveAudit PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-target_link_libraries(SpaceReverbWaveAudit PRIVATE SpaceReverb juce::juce_dsp juce::juce_recommended_config_flags)
+target_link_libraries(SpaceReverbWaveAudit PRIVATE SpaceReverb juce::juce_dsp juce::juce_audio_formats juce::juce_recommended_config_flags)

@@ -525,6 +525,11 @@ std::array<std::optional<MaterialDefinition>, 6> buildMaterials(const juce::Audi
     return out;
 }
 
+namespace {
+/** Above this (bounding-box) volume the quick preview leaves out the room-mode model. */
+constexpr double kDraftModalMaxVolumeM3 = 4000.0;
+} // namespace
+
 space::SceneDesc buildScene(const juce::AudioProcessorValueTreeState& s, double sampleRate, bool draft) {
     space::SceneDesc sc;
     sc.name = "plugin";
@@ -547,6 +552,10 @@ space::SceneDesc buildScene(const juce::AudioProcessorValueTreeState& s, double 
 
     sc.simulation.imageSourceOrder = draft ? 2 : 3;
     sc.simulation.rayCount = draft ? 4000 : 30000;
+    // Quick preview (audit 2026-12): in large rooms the room-mode sum is the slowest stage of the preview
+    // (1-1.6 s for a cathedral) while its range is small (crossover ~60-90 Hz, dense modes): the preview uses
+    // the geometric model in all bands; the full-quality response that follows has the modes.
+    if (draft && sc.room.size.x * sc.room.size.y * sc.room.size.z > kDraftModalMaxVolumeM3) sc.simulation.waveModel = false;
     sc.simulation.seed = 1;
     sc.simulation.threads = juce::jmax(1, juce::SystemStats::getNumCpus() - 1); // leave one core for audio
     sc.creative = buildCreative(s);

@@ -15,6 +15,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 #include <atomic>
+#include <ctime>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -29,6 +30,15 @@ namespace {
 double ms(Clock::time_point a, Clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); }
 double db(double x) { return 20.0 * std::log10(std::max(x, 1e-30)); }
 
+/** CPU time used by the calling thread [ms]: a long callback with a short CPU time was preempted (machine load), not slow. */
+double threadCpuMs() {
+#if defined(__linux__)
+    timespec ts{};
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) == 0) return static_cast<double>(ts.tv_sec) * 1e3 + static_cast<double>(ts.tv_nsec) * 1e-6;
+#endif
+    return -1.0;
+}
+
 struct Engine {
     SpaceReverbProcessor& p;
     double fs;
@@ -37,7 +47,8 @@ struct Engine {
     std::thread thread;
     std::mutex lock;
     std::vector<float> out;               // left output, whole run
-    std::vector<double> callbackMs;       // per block
+    std::vector<double> callbackMs;       // per block (wall clock)
+    std::vector<double> callbackCpuMs;    // per block, CPU time of the audio thread (Linux; = wall elsewhere)
     std::atomic<std::int64_t> blocks{0};
 
     Engine(SpaceReverbProcessor& proc, double rate, int blk) : p(proc), fs(rate), block(blk) {
@@ -61,12 +72,15 @@ struct Engine {
                 buf.setSample(1, i, v);
             }
             const auto t0 = Clock::now();
+            const double c0 = threadCpuMs();
             p.processBlock(buf, midi);
             const auto t1 = Clock::now();
+            const double c1 = threadCpuMs();
             {
                 const std::lock_guard<std::mutex> g(lock);
                 out.insert(out.end(), buf.getReadPointer(0), buf.getReadPointer(0) + block);
                 callbackMs.push_back(ms(t0, t1));
+                callbackCpuMs.push_back(c0 >= 0.0 ? c1 - c0 : ms(t0, t1));
             }
             ++blocks;
             next += std::chrono::duration_cast<Clock::duration>(period);
@@ -101,7 +115,7 @@ bool waitIdle(SpaceReverbProcessor& p, double timeoutS) {
 
 struct Result {
     juce::String label;
-    double applyMs = 0, firstMs = -1, fullMs = -1, maxCallbackMs = 0, clickDb = -200, jumpDb = 0;
+    double applyMs = 0, firstMs = -1, fullMs = -1, maxCallbackMs = 0, maxCallbackCpuMs = 0, clickDb = -200, jumpDb = 0;
     int overruns = 0;
 };
 
@@ -158,6 +172,7 @@ Result switchTo(SpaceReverbProcessor& p, Engine& e, const Preset& preset, const 
         const std::lock_guard<std::mutex> g(e.lock);
         for (std::size_t i = cb0; i < e.callbackMs.size(); ++i) {
             r.maxCallbackMs = std::max(r.maxCallbackMs, e.callbackMs[i]);
+            r.maxCallbackCpuMs = std::max(r.maxCallbackCpuMs, e.callbackCpuMs[i]);
             if (e.callbackMs[i] > budget) ++r.overruns;
         }
         if (std::getenv("SPACE_BENCH_DEBUG")) std::printf("    (start przełączenia: próbka %lld)\n", static_cast<long long>(start));
@@ -169,8 +184,8 @@ Result switchTo(SpaceReverbProcessor& p, Engine& e, const Preset& preset, const 
 
 void print(const Result& r, FILE* csv) {
     if (std::getenv("SPACE_BENCH_DEBUG")) std::printf("    (najsilniejszy trzask %.1f ms po kliknięciu)\n", clickAtMs);
-    std::printf("  %-58s apply %6.1f ms | pierwsza zmiana %7.0f ms | pełna jakość %7.0f ms | callback max %5.2f ms, przekroczeń %d | trzaski %6.1f dB | skok poziomu %4.1f dB\n",
-                r.label.toRawUTF8(), r.applyMs, r.firstMs, r.fullMs, r.maxCallbackMs, r.overruns, r.clickDb, r.jumpDb);
+    std::printf("  %-58s apply %6.1f ms | pierwsza zmiana %7.0f ms | pełna jakość %7.0f ms | callback max %5.2f ms (CPU %5.2f ms), przekroczeń %d | trzaski %6.1f dB | skok poziomu %4.1f dB\n",
+                r.label.toRawUTF8(), r.applyMs, r.firstMs, r.fullMs, r.maxCallbackMs, r.maxCallbackCpuMs, r.overruns, r.clickDb, r.jumpDb);
     if (csv) std::fprintf(csv, "%s;%.1f;%.0f;%.0f;%.2f;%d;%.1f;%.1f\n", r.label.toRawUTF8(), r.applyMs, r.firstMs, r.fullMs, r.maxCallbackMs, r.overruns, r.clickDb, r.jumpDb);
 }
 } // namespace
