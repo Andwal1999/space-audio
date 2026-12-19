@@ -83,3 +83,9 @@ juce_add_console_app(SpaceReverbPresetSwitchBench PRODUCT_NAME "SpaceReverbPrese
 target_sources(SpaceReverbPresetSwitchBench PRIVATE Tests/PresetSwitchBench.cpp)
 target_compile_definitions(SpaceReverbPresetSwitchBench PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(SpaceReverbPresetSwitchBench PRIVATE SpaceReverb juce::juce_dsp juce::juce_recommended_config_flags)
+# Liquid Wave Generator audit (point 6E): generator OFF vs ON on identical input, every type, frequency,
+# amplitude; RMS / sample difference, correlation, spectrum, IR over time. Usage: SpaceReverbWaveAudit [--csv FILE]
+juce_add_console_app(SpaceReverbWaveAudit PRODUCT_NAME "SpaceReverbWaveAudit")
+target_sources(SpaceReverbWaveAudit PRIVATE Tests/WaveAudit.cpp)
+target_compile_definitions(SpaceReverbWaveAudit PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(SpaceReverbWaveAudit PRIVATE SpaceReverb juce::juce_dsp juce::juce_recommended_config_flags)
