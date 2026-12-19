@@ -1,8 +1,14 @@
 include(FetchContent)
 
+# DOWNLOAD_EXTRACT_TIMESTAMP exists from CMake 3.24; CMake 3.22 (Ubuntu 22.04, Linux release builds)
+# would read it as a second URL.
+set(SPACE_JSON_TIMESTAMP_OPTION)
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.24)
+  set(SPACE_JSON_TIMESTAMP_OPTION DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+endif()
 FetchContent_Declare(nlohmann_json
   URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz
-  DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+  ${SPACE_JSON_TIMESTAMP_OPTION})
 FetchContent_MakeAvailable(nlohmann_json)
 
 if(SPACE_BUILD_TESTS)
