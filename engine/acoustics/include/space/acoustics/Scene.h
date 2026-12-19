@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include "space/core/Vec3.h"
 #include "space/acoustics/Creative.h"
 #include "space/physics/Medium.h"
@@ -34,6 +35,13 @@ struct SimulationSettings {
     int threads = 0;               ///< 0 = hardware concurrency
     bool waveModel = true;         ///< stage 5: room modes below the crossover (hybrid model); false = geometric only
     double crossoverHz = 0.0;      ///< wave/geometric crossover; 0 = automatic (twice the Schroeder frequency, 60..250 Hz)
+    /**
+     * Optional, not part of the scene (never saved): when it becomes true the simulation stops as soon as
+     * possible and simulate() throws SimulationCancelled. Lets a plug-in drop a result nobody wants any more
+     * (e.g. a full-quality run of a preset the user has already left).
+     */
+    const std::atomic<bool>* cancel = nullptr;
+    bool cancelled() const { return cancel != nullptr && cancel->load(std::memory_order_relaxed); }
 };
 
 /**

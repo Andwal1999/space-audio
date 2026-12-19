@@ -77,3 +77,9 @@ juce_add_console_app(SpaceReverbEqTest PRODUCT_NAME "SpaceReverbEqTest")
 target_sources(SpaceReverbEqTest PRIVATE Tests/PluginEqTest.cpp)
 target_compile_definitions(SpaceReverbEqTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(SpaceReverbEqTest PRIVATE SpaceReverb juce::juce_recommended_config_flags ${CMAKE_DL_LIBS})
+# Preset switching in real time: time to the first and the full-quality response, callbacks, clicks, level
+# jumps (audit 2026-12). Usage: SpaceReverbPresetSwitchBench [--fs 48000] [--block 256] [--csv FILE]
+juce_add_console_app(SpaceReverbPresetSwitchBench PRODUCT_NAME "SpaceReverbPresetSwitchBench")
+target_sources(SpaceReverbPresetSwitchBench PRIVATE Tests/PresetSwitchBench.cpp)
+target_compile_definitions(SpaceReverbPresetSwitchBench PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(SpaceReverbPresetSwitchBench PRIVATE SpaceReverb juce::juce_dsp juce::juce_recommended_config_flags)

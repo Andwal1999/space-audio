@@ -88,6 +88,13 @@ struct ConvolverSet {
     bool silent = false;                              // vacuum: the simulated path produces nothing
     /** Absolute input sample index up to which the channels have been fed (prime()), or -1 = never fed. */
     std::int64_t fedUpTo = -1;
+    /**
+     * Hand-over as a spill-over (a new space was loaded): the old set keeps ringing out with its input faded
+     * to zero, this one starts from the switch with its input faded in. Set by the plug-in's worker.
+     */
+    bool spillover = false;
+    /** First sample of the impulse responses that is not silent (the direct sound's time of flight). */
+    std::int64_t onsetSamples = 0;
 };
 
 } // namespace space::render

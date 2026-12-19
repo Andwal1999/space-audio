@@ -1,4 +1,5 @@
 #pragma once
+#include <stdexcept>
 #include "space/acoustics/ImageSource.h"
 #include "space/acoustics/ModalModel.h"
 #include "space/acoustics/RayTracer.h"
@@ -19,6 +20,11 @@ struct ReceiverResult {
     EnergyHistogram histogram;
 };
 
+/** Thrown by simulate() when SimulationSettings::cancel was raised. */
+struct SimulationCancelled : std::runtime_error {
+    SimulationCancelled() : std::runtime_error("simulation cancelled") {}
+};
+
 struct SimulationResult {
     bool silent = false;            ///< true in vacuum: nothing propagates
     bool creativeActive = false;    ///< CREATIVE mode changed the result: it is not a physical prediction
@@ -31,6 +37,8 @@ struct SimulationResult {
     double maxModeHz = 0;           ///< highest mode frequency included in the mode sum
     std::vector<DampedMode> modes;  ///< modes used (with damping), sorted by frequency
     double elapsedS = 0;
+    /** Wall-clock time of the stages (s), for diagnostics and the preset-switch benchmark. */
+    struct StageTimes { double trace = 0, early = 0, late = 0, modal = 0, finish = 0; } stageTimes;
     std::vector<std::string> warnings;
 
     // Stage 6: room shape.

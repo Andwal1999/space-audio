@@ -354,12 +354,13 @@ std::vector<EnergyHistogram> traceDriver(const SceneDesc& scene, const geometry:
         std::vector<ChunkResult> groupResults(numChunks);
         std::atomic<int> next{0};
         auto worker = [&] {
-            for (int i = next++; i < numChunks; i = next++) traceChunk(ctx, i, groupResults[i]);
+            for (int i = next++; i < numChunks && !scene.simulation.cancelled(); i = next++) traceChunk(ctx, i, groupResults[i]);
         };
         std::vector<std::thread> pool;
         for (int t = 1; t < threads; ++t) pool.emplace_back(worker);
         worker();
         for (auto& t : pool) t.join();
+        if (scene.simulation.cancelled()) return out; // unfinished chunks hold nothing; the caller throws
         // Merge in chunk order: identical result for any thread count.
         for (const auto& cr : groupResults) {
             st.reflections += cr.reflections;
