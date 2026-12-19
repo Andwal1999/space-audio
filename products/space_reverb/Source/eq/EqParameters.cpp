@@ -9,6 +9,11 @@ using space::render::EqFilterType;
 
 namespace {
 
+// Gains move in 0.1 dB steps. JUCE snaps a parameter to its step as start + step * n in float; where the
+// compiler fuses that into one multiply-add (Apple Silicon) "0.0 dB" comes out as 3.6e-7 dB, so a flat
+// band would no longer be bit-exact. Snapping again here in double gives exactly 0 on every platform.
+double snapGainDb(float db) { return std::round(static_cast<double>(db) * 10.0) / 10.0; }
+
 const char* prefix(Target t) { return t == Target::Input ? "eq_in_" : "eq_wet_"; }
 
 struct BandDefault { EqFilterType type; float freq; float q; int slopeIndex; };
@@ -106,7 +111,7 @@ EqBandSettings EqRefs::band(int b) const {
     s.enabled = r.on->load() > 0.5f;
     s.type = static_cast<EqFilterType>(juce::jlimit(0, space::render::kNumEqFilterTypes - 1, juce::roundToInt(r.type->load())));
     s.frequencyHz = r.freq->load();
-    s.gainDb = r.gain->load();
+    s.gainDb = snapGainDb(r.gain->load());
     s.q = r.q->load();
     s.slopeDbPerOct = kSlopes[juce::jlimit(0, 3, juce::roundToInt(r.slope->load()))];
     return s;
@@ -122,5 +127,7 @@ void EqRefs::apply(space::render::ParametricEq& eq) const {
     }
     eq.setOutputGainDb(active ? outputGainDb() : 0.0);
 }
+
+double EqRefs::outputGainDb() const { return snapGainDb(gain->load()); }
 
 } // namespace spacereverb::eq
