@@ -1,6 +1,7 @@
 #include "space/acoustics/Simulator.h"
 #include "space/acoustics/Analysis.h"
 #include "space/acoustics/LateSynthesis.h"
+#include "space/acoustics/LiquidLayer.h"
 #include "space/core/Constants.h"
 #include "space/materials/Resolve.h"
 #include "space/materials/MaterialModels.h"
@@ -38,7 +39,7 @@ constexpr int kCausalEdgeSamples = 16;
 // (their transitions are 0.2-0.5 octave wide: at 31.5 Hz the ringing is below -150 dB after ~0.3 s).
 constexpr double kEarlyRingMarginS = 0.5;
 
-void causalWindow(std::vector<double>& v, double first) {
+void causalWindowAt(std::vector<double>& v, double first) {
     if (first <= 0.0) return;
     const auto end = static_cast<std::size_t>(std::min(first, static_cast<double>(v.size())));
     const std::size_t edge = std::min<std::size_t>(kCausalEdgeSamples, end);
@@ -74,6 +75,10 @@ std::pair<double, double> tailFit(const EnergyHistogram& h, std::size_t band) {
     return {slope, (sy - slope * st) / m + slope * tEnd};
 }
 } // namespace
+
+void applyCausalWindow(std::vector<double>& v, double firstArrivalSample) {
+    causalWindowAt(v, firstArrivalSample - static_cast<double>(kCausalGuardSamples));
+}
 
 double energyBeyondEnd(const EnergyHistogram& h, std::size_t band) {
     // The energy still to come after the end is the integral of the fitted exponential.
@@ -145,10 +150,29 @@ ShoeboxRoom resolveRoom(const SceneDesc& scene, const MediumProperties& medium, 
         const double a = materials::model::parisAverage([&](double u) { return SurfaceMaterial::halfSpaceAbsorption(top.halfSpace, u); });
         top.absorption = filledBands(a);
     }
+    for (int k = 0; k < 6; ++k)
+        if (scene.fixedSurfaces[static_cast<std::size_t>(k)]) room.surfaces[k] = *scene.fixedSurfaces[static_cast<std::size_t>(k)];
     return room;
 }
 
 SimulationResult simulate(const SceneDesc& sceneIn) {
+    const auto& lay = sceneIn.liquidLayer;
+    if (lay.enabled) {
+        if (geometry::isRectangular(sceneIn.shape) && lay.depthM > 0.0 && lay.depthM < sceneIn.room.size.z)
+            return layer::simulate(sceneIn);
+        // Filled to the ceiling (or deeper): the whole room is liquid, with its surface at the ceiling.
+        SceneDesc full = sceneIn;
+        full.liquidLayer.enabled = false;
+        if (lay.depthM >= sceneIn.room.size.z) {
+            full.medium = lay.liquid;
+            full.medium.pressurePa = sceneIn.medium.pressurePa;
+            full.medium.freeSurface = true;
+        }
+        auto r = simulate(full);
+        if (!geometry::isRectangular(sceneIn.shape))
+            r.warnings.push_back("A liquid layer is simulated only in rectangular rooms; this shape is simulated without it.");
+        return r;
+    }
     const auto t0 = std::chrono::steady_clock::now();
     SimulationResult res;
     res.medium = computeMedium(sceneIn.medium);
@@ -445,10 +469,10 @@ SimulationResult simulate(const SceneDesc& sceneIn) {
         // with a short raised-cosine edge.
         double tFirst = (scene.receivers[i].position - scene.source.position).length() / res.medium.speedOfSound.value;
         for (const auto& a : rr.arrivals) tFirst = std::min(tFirst, a.timeS);
-        const double first = std::floor(tFirst * fs) - static_cast<double>(kCausalGuardSamples);
-        causalWindow(rr.early, first);
-        causalWindow(rr.late, first);
-        if (!rr.modal.empty()) causalWindow(rr.modal, first);
+        const double first = std::floor(tFirst * fs);
+        applyCausalWindow(rr.early, first);
+        applyCausalWindow(rr.late, first);
+        if (!rr.modal.empty()) applyCausalWindow(rr.modal, first);
         for (std::size_t k = 0; k < n; ++k) rr.ir[k] = rr.early[k] + rr.late[k] + (rr.modal.empty() ? 0.0 : rr.modal[k]);
     }
 

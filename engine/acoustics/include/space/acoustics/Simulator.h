@@ -74,6 +74,11 @@ double axialDecayBoundT60(const ShoeboxRoom& room, const MediumProperties& mediu
  * part of the total, so a histogram cut before the decay ends does not "reach" the level.
  */
 double decayTimeToLevel(const EnergyHistogram& h, double levelDb);
+/**
+ * Causality of a rendered response: zero everything more than a few samples (the fractional-delay kernel)
+ * before the first arrival at sample position firstArrival, with a short raised-cosine edge.
+ */
+void applyCausalWindow(std::vector<double>& v, double firstArrivalSample);
 /** Energy in band b after the end of the histogram, from the decay of its last 40 % (0 if it cannot be estimated). */
 double energyBeyondEnd(const EnergyHistogram& h, std::size_t band);
 /** Longest decay time (T60, s) over the bands, from the decay rate at the end of the histogram; 0 if unknown. */

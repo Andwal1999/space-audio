@@ -143,23 +143,31 @@ double liquidTemperatureC(space::Liquid l, double percent) {
     return inf.typicalTemperatureC + (inf.maxTemperatureC - inf.typicalTemperatureC) * ((x - 0.5) / 0.5);
 }
 
+bool liquidFillsRoom(const juce::AudioProcessorValueTreeState& s) {
+    return selectedLiquid(s).has_value() && rawValue(s, pid::liquidDepth) >= 99.95f;
+}
+
 bool mediumUsesParameter(const juce::AudioProcessorValueTreeState& s, const juce::String& id) {
     const auto lq = selectedLiquid(s);
-    if (id == pid::admixture || id == pid::admixtureFraction || id == pid::temperature || id == pid::humidity) return !lq;
-    if (id == pid::liquidTemperature || id == pid::freeSurface) return lq.has_value();
+    // With a partly filled room the gas above the liquid is a real medium again.
+    if (id == pid::admixture || id == pid::admixtureFraction || id == pid::temperature || id == pid::humidity) return !liquidFillsRoom(s);
+    if (id == pid::liquidTemperature || id == pid::liquidDepth) return lq.has_value();
+    if (id == pid::freeSurface) return liquidFillsRoom(s);
     if (id == pid::salinity) return lq == space::Liquid::SeaWater;
     return true;
 }
 
+space::MediumState buildLiquidMedium(const juce::AudioProcessorValueTreeState& s, space::Liquid lq) {
+    space::MediumState st = space::MediumState::ofLiquid(lq);
+    st.temperatureC = liquidTemperatureC(lq, rawValue(s, pid::liquidTemperature));
+    st.pressurePa = rawValue(s, pid::pressure) * 1000.0;
+    st.salinityPsu = rawValue(s, pid::salinity);
+    st.freeSurface = rawValue(s, pid::freeSurface) > 0.5f;
+    return st;
+}
+
 space::MediumState buildMedium(const juce::AudioProcessorValueTreeState& s) {
-    if (const auto lq = selectedLiquid(s)) {
-        space::MediumState st = space::MediumState::ofLiquid(*lq);
-        st.temperatureC = liquidTemperatureC(*lq, rawValue(s, pid::liquidTemperature));
-        st.pressurePa = rawValue(s, pid::pressure) * 1000.0;
-        st.salinityPsu = rawValue(s, pid::salinity);
-        st.freeSurface = rawValue(s, pid::freeSurface) > 0.5f;
-        return st;
-    }
+    if (const auto lq = selectedLiquid(s); lq && liquidFillsRoom(s)) return buildLiquidMedium(s, *lq);
     space::MediumState st;
     const auto& main = kMediumChoices[juce::jlimit(0, kNumMediumChoices - 1, juce::roundToInt(rawValue(s, pid::medium)))];
     const int adm = juce::roundToInt(rawValue(s, pid::admixture)); // 0 = none, k = k-th non-vacuum choice
@@ -326,7 +334,7 @@ const juce::StringArray& sceneParameterIds() {
                                        pid::wallLeft, pid::wallRight, pid::floorMat, pid::ceiling,
                                        pid::customThickness, pid::customFlow, pid::customGap,
                                        pid::medium, pid::admixture, pid::admixtureFraction, pid::temperature, pid::humidity, pid::pressure,
-                                       pid::liquid, pid::liquidTemperature, pid::salinity, pid::freeSurface,
+                                       pid::liquid, pid::liquidTemperature, pid::salinity, pid::freeSurface, pid::liquidDepth,
                                        pid::srcX, pid::srcY, pid::srcZ, pid::lisX, pid::lisY, pid::lisZ,
                                        pid::spacing, pid::quality, pid::mode,
                                        pid::crRoomScale, pid::crDecay, pid::crAbsorption, pid::crTilt, pid::crDensity,
@@ -426,6 +434,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout() {
     medium->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::salinity, 1}, pl("Zasolenie"),
         NormalisableRange<float>(0.0f, 42.0f, 0.1f), 35.0f, AudioParameterFloatAttributes().withLabel("PSU")));
     medium->addChild(std::make_unique<AudioParameterBool>(ParameterID{pid::freeSurface, 1}, pl("Lustro cieczy u góry"), false));
+    // Audit 2026-12: partly filled rooms (pool, tank, bath). 100 % = the whole room is liquid, as before.
+    medium->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::liquidDepth, 1}, pl("Poziom cieczy"),
+        NormalisableRange<float>(5.0f, 100.0f, 0.1f), 100.0f, AudioParameterFloatAttributes().withLabel(pl("% wysokości"))));
 
     auto src = std::make_unique<AudioProcessorParameterGroup>("source", i18n::tr("tab.source"), "|");
     src->addChild(std::make_unique<AudioParameterFloat>(ParameterID{pid::srcX, 1}, i18n::tr(pid::srcX), NormalisableRange<float>(0.05f, 0.95f, 0.001f), 0.25f, frac));
@@ -523,6 +534,12 @@ space::SceneDesc buildScene(const juce::AudioProcessorValueTreeState& s, double 
     sc.materials = buildMaterials(s);
 
     sc.medium = buildMedium(s);
+    if (const auto lq = selectedLiquid(s); lq && !liquidFillsRoom(s)) {
+        // Partly filled room: the gas above, the liquid below its surface (engine: space::LiquidLayer).
+        sc.liquidLayer.enabled = true;
+        sc.liquidLayer.liquid = buildLiquidMedium(s, *lq);
+        sc.liquidLayer.depthM = sc.room.size.z * rawValue(s, pid::liquidDepth) / 100.0;
+    }
 
     const auto pos = computePositions(s);
     sc.source.position = pos.source;

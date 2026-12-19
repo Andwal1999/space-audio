@@ -176,6 +176,22 @@ SceneDesc sceneFromJson(const std::string& text) {
         if (sim.rayCount < 0) throw std::runtime_error("rays must be >= 0");
     }
 
+    // Liquid layer below the medium (docs/medium-model.md, "Liquid layer"). Absent = none.
+    if (j.contains("liquidLayer")) {
+        const json& m = j.at("liquidLayer");
+        auto& l = s.liquidLayer;
+        l.enabled = m.value("enabled", true);
+        l.depthM = m.value("depthM", l.depthM);
+        Liquid lq = Liquid::Water;
+        const std::string lid = m.value("liquid", std::string("water"));
+        if (!liquid::fromId(lid, lq)) throw std::runtime_error("liquidLayer.liquid: unknown liquid '" + lid + "'");
+        l.liquid = MediumState::ofLiquid(lq);
+        l.liquid.temperatureC = m.value("temperatureC", l.liquid.temperatureC);
+        l.liquid.salinityPsu = m.value("salinityPsu", l.liquid.salinityPsu);
+        l.liquid.pH = m.value("pH", l.liquid.pH);
+        if (!(l.depthM > 0.0)) throw std::runtime_error("liquidLayer.depthM must be > 0");
+    }
+
     // CREATIVE mode (docs/adr/0007-creative-mode.md). Absent = PHYSICAL.
     if (j.contains("creative")) {
         const json& m = j.at("creative");
@@ -241,6 +257,11 @@ std::string sceneToJson(const SceneDesc& s) {
                        {"receiverRadiusM", sim.receiverRadiusM}, {"histogramBinS", sim.histogramBinS},
                        {"seed", sim.seed}, {"threads", sim.threads},
                        {"waveModel", sim.waveModel}, {"crossoverHz", sim.crossoverHz}};
+    if (s.liquidLayer.enabled) {
+        const auto& l = s.liquidLayer;
+        j["liquidLayer"] = {{"enabled", true}, {"depthM", l.depthM}, {"liquid", liquid::id(l.liquid.liquid)},
+                            {"temperatureC", l.liquid.temperatureC}, {"salinityPsu", l.liquid.salinityPsu}, {"pH", l.liquid.pH}};
+    }
     if (s.creative.enabled) {
         const auto& c = s.creative;
         j["creative"] = {{"enabled", true}, {"roomScale", c.roomScale}, {"decayStretch", c.decayStretch},
